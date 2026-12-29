@@ -522,3 +522,7 @@ Primary project assets are stored in [`branding/`](branding/).
 ---
 
 MotionGuard for Hue is an independent Homebridge project and is not affiliated with or endorsed by Signify/Philips Hue, Apple, or Ring/Amazon.
+
+## Motion source routing (development preview)
+
+Create a managed lighting zone, then add a named Motion Source under **Motion Sources & Trigger Routes** and select its target zones. Save and restart Homebridge. In Apple Home, create one automation per camera or sensor that turns on its corresponding MotionGuard Source switch. Future target changes can be made in MotionGuard without changing that automation. Existing zone triggers remain supported; avoid connecting the same event to both paths. Source switches do not discover Ring devices or subscribe directly to Ring events. Each target retains its existing zone settings and restore logic. Shared lights remain subject to existing overlap protection. Removing a source removes its HomeKit accessory after restart.
