@@ -7,6 +7,7 @@ const {
   sanitizeRestoreState,
   stateLooksLikeMotion,
 } = require('./lib/hue-client');
+const { normalizeTriggers, routeTrigger } = require('./lib/triggers');
 const { getSunTimes, isNight } = require('./lib/sun');
 const {
   effectiveLightSettings,
@@ -163,6 +164,51 @@ class HueMotionRestorePlatform {
     this.hue.startEventStream();
     await this.recoverPersistedOverrides();
     this.armAllPauseTimers();
+    this.setupSourceTriggers();
+  }
+
+  setupSourceTriggers() {
+    let triggers;
+    try {
+      triggers = normalizeTriggers(this.config.triggers, this.zones);
+    } catch (error) {
+      this.log.error('Source trigger configuration invalid: ' + error.message);
+      return;
+    }
+    const desired = new Set();
+    for (const trigger of triggers) {
+      const seed = 'hue-motion-restore:source-trigger:' + trigger.id;
+      const name = sanitizeHomeKitName('MotionGuard Source - ' + trigger.name);
+      const accessory = this.getOrCreateAccessory(seed, name);
+      accessory.context.hmrRole = 'source-trigger';
+      desired.add(accessory.UUID);
+      const service = accessory.getServiceById(this.Service.Switch, 'source-trigger')
+        || accessory.addService(this.Service.Switch, name, 'source-trigger');
+      this.applyServiceName(service, name);
+      service.getCharacteristic(this.Characteristic.On)
+        .onGet(() => false)
+        .onSet(async value => {
+          if (!value) return;
+          try {
+            this.log.info('Source trigger "' + trigger.name + '" received; ' +
+              (trigger.enabled ? trigger.zoneIds.length + ' target zone(s).' : 'disabled.'));
+            const results = await routeTrigger(trigger, zoneId => this.handleZoneMotionPulse(
+              zoneId, trigger.name + '/HomeKit Source', { bypassNightOnly: false, manualTest: false }));
+            for (const result of results) {
+              if (!result.dispatched) this.log.error('Source routing failed for ' + result.zoneId + ': ' + result.error.message);
+            }
+          } finally {
+            setTimeout(() => service.updateCharacteristic(this.Characteristic.On, false), 600);
+          }
+        });
+      this.api.updatePlatformAccessories([accessory]);
+    }
+    const stale = [...this.cachedAccessories.values()].filter(a =>
+      a.context?.hmrRole === 'source-trigger' && !desired.has(a.UUID));
+    if (stale.length) {
+      this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
+      for (const accessory of stale) this.cachedAccessories.delete(accessory.UUID);
+    }
   }
 
   clearRetiredDirectRingState() {
