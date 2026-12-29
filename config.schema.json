@@ -108,8 +108,14 @@
             "colorMode": {
               "title": "Motion Color Mode",
               "type": "string",
-              "enum": ["preserve", "white"],
-              "enumNames": ["Preserve Existing Color", "Bright White"],
+              "enum": [
+                "preserve",
+                "white"
+              ],
+              "enumNames": [
+                "Preserve Existing Color",
+                "Bright White"
+              ],
               "default": "white",
               "description": "Preserve Existing Color keeps the light's active or most recently selected XY/white color. Existing zones default to Bright White; new UI zones use Preserve Existing Color."
             },
@@ -270,6 +276,45 @@
         "type": "boolean",
         "default": true,
         "description": "Logs MotionGuard snapshot/read and Hue write timing for each trigger."
+      },
+      "triggers": {
+        "title": "Motion Sources and Trigger Routes",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "name",
+            "zoneIds"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "string",
+              "enum": [
+                "homekit"
+              ],
+              "default": "homekit"
+            },
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "zoneIds": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },
