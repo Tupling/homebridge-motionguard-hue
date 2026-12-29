@@ -18,7 +18,7 @@
     "homebridge": ">=2.0.0 <3.0.0"
   },
   "scripts": {
-    "check": "node --check index.js && node --check lib/hue-client.js && node --check lib/sun.js && node --check lib/zones.js && node --check scripts/link-hue.js && node --check homebridge-ui/public/index.js && node --check homebridge-ui/server.js",
+    "check": "node --check index.js && node --check lib/hue-client.js && node --check lib/sun.js && node --check lib/zones.js && node --check scripts/link-hue.js && node --check homebridge-ui/public/index.js && node --check homebridge-ui/server.js && node --check lib/triggers.js",
     "hue-link": "node scripts/link-hue.js",
     "test": "node --test test/*.test.js",
     "security-check": "npm audit --omit=dev"
