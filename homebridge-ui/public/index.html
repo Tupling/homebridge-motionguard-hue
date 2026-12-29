@@ -84,6 +84,19 @@
   </div>
 
   <div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <div><strong>Motion Sources &amp; Trigger Routes</strong>
+        <div class="small text-muted">Create a source switch, then assign one or more lighting zones.</div>
+      </div>
+      <button id="addTrigger" class="btn btn-primary btn-sm" type="button">+ Add Source</button>
+    </div>
+    <div class="card-body">
+      <p class="small text-muted">After saving and restarting, connect each camera or sensor to its MotionGuard Source switch in Apple Home once. Future zone assignments are managed here. Existing zone switches still work.</p>
+      <div id="triggerRoutes"></div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
     <div class="card-header">
       <div class="fw-semibold">MotionGuard Settings</div>
       <div class="small text-muted">Configure behavior here; Apple Home stays focused on day-to-day controls.</div>
