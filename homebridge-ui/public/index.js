@@ -761,6 +761,78 @@
       : 'Complete the Hue Bridge security fields, then use Discover / Refresh Lights to populate light pickers.';
   }
 
+  function renderTriggers() {
+    const host = $('#triggerRoutes');
+    if (!host) return;
+    host.replaceChildren();
+    if (!Array.isArray(config.triggers)) config.triggers = [];
+    const zones = config.zones || [];
+    for (const trigger of config.triggers) {
+      const card = document.createElement('div');
+      card.className = 'border rounded p-3 mb-2';
+      const label = document.createElement('label');
+      label.className = 'form-label d-block';
+      label.textContent = 'Source name (e.g. Ring Front Doorbell)';
+      const name = document.createElement('input');
+      name.className = 'form-control mb-2';
+      name.value = trigger.name;
+      name.addEventListener('input', () => { trigger.name = name.value; scheduleSync(); });
+      label.appendChild(name);
+      card.appendChild(label);
+      const checkbox = (caption, checked, change) => {
+        const row = document.createElement('label');
+        row.className = 'd-block mb-1';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.className = 'form-check-input me-2';
+        input.checked = checked;
+        input.addEventListener('change', () => { change(input.checked); scheduleSync(); });
+        row.append(input, document.createTextNode(caption));
+        card.appendChild(row);
+      };
+      checkbox('Enabled', trigger.enabled !== false, value => { trigger.enabled = value; });
+      const heading = document.createElement('div');
+      heading.className = 'fw-semibold mt-2';
+      heading.textContent = 'Target zones';
+      card.appendChild(heading);
+      for (const zone of zones) {
+        checkbox(zone.name, (trigger.zoneIds || []).includes(zone.id), checked => {
+          const ids = new Set(trigger.zoneIds || []);
+          if (checked) ids.add(zone.id); else ids.delete(zone.id);
+          trigger.zoneIds = [...ids];
+        });
+      }
+      const missing = (trigger.zoneIds || []).filter(id => !zones.some(z => z.id === id));
+      if (missing.length) {
+        const warning = document.createElement('div');
+        warning.className = 'text-danger small';
+        warning.textContent = 'Missing target zones. Remove the stale targets before restarting.';
+        card.appendChild(warning);
+        const repair = document.createElement('button');
+        repair.type = 'button';
+        repair.className = 'btn btn-outline-warning btn-sm';
+        repair.textContent = 'Remove missing targets';
+        repair.addEventListener('click', () => {
+          trigger.zoneIds = (trigger.zoneIds || []).filter(id => !missing.includes(id));
+          renderTriggers(); scheduleSync();
+        });
+        card.appendChild(repair);
+      }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-outline-danger btn-sm mt-2';
+      remove.textContent = 'Remove source';
+      remove.addEventListener('click', () => {
+        if (!window.confirm('Remove this source and its Apple Home accessory after restart?')) return;
+        config.triggers = config.triggers.filter(t => t !== trigger);
+        renderTriggers(); scheduleSync();
+      });
+      card.appendChild(remove);
+      host.appendChild(card);
+    }
+    $('#addTrigger').disabled = !zones.length;
+  }
+
   function renderZones() {
     const host = $('#zones');
     host.innerHTML = '';
@@ -769,6 +841,7 @@
     zones.forEach((zone, index) => host.appendChild(renderZone(zone, index)));
     renderLegacyBanner();
     renderDiscoveryHint();
+    renderTriggers();
     window.homebridge.fixScrollHeight?.();
   }
 
@@ -814,6 +887,13 @@
   });
 
   $('#discoverLights').addEventListener('click', () => discoverHueLights({ quiet: false }));
+
+  $('#addTrigger').addEventListener('click', () => {
+    if (!Array.isArray(config.triggers)) config.triggers = [];
+    config.triggers.push({ id: makeZoneId().replace(/^zone-/, 'source-'), name: 'Motion Source', provider: 'homekit', enabled: true, zoneIds: [] });
+    renderTriggers();
+    scheduleSync();
+  });
 
   $('#addZone').addEventListener('click', () => {
     const hasLegacyLights = Array.isArray(config.lights) && config.lights.some((item) => String(item).trim());
