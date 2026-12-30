@@ -17,7 +17,7 @@ test('disabled source does not dispatch', async () => {
   assert.deepEqual(await routeTrigger(trigger, () => assert.fail('dispatched')), []);
 });
 test('unknown zones, duplicate IDs and unsupported providers fail validation', () => {
-  for (const raw of [[{ id: 'camera', zoneIds: ['missing'] }], [{ id: 'camera' }, { id: 'camera' }], [{ id: 'camera', provider: 'ring' }]]) {
+  for (const raw of [[{ id: 'camera', zoneIds: ['missing'] }], [{ id: 'camera' }, { id: 'camera' }], [{ id: 'camera', provider: 'unsupported' }]]) {
     assert.throws(() => normalizeTriggers(raw, zones));
   }
 });
@@ -84,4 +84,19 @@ test('Hue parser accepts positive motion updates only, deduplicating resources w
     { type: 'delete', data: [motion] }
   ]), ['a']);
   assert.throws(() => normalizeTriggers([{ id: 'bad', provider: 'hue' }], zones));
+});
+
+test('Ring events route only to matching numeric camera identities', async () => {
+  const triggers = normalizeTriggers([
+    { id: 'r1', provider: 'ring', device: { resourceId: '123' }, zoneIds: ['front'] },
+    { id: 'r2', provider: 'ring', device: { resourceId: '456' }, zoneIds: ['garage'] },
+    { id: 'hk', zoneIds: ['garage'] }
+  ], zones);
+  const calls = [];
+  const router = new SourceEventRouter(triggers, async id => calls.push(id));
+  await router.receiveRingMotion('123');
+  await router.receiveRingMotion('123');
+  await router.receiveRingMotion('unknown');
+  assert.deepEqual(calls, ['front']);
+  assert.throws(() => normalizeTriggers([{ id: 'bad', provider: 'ring' }], zones));
 });
