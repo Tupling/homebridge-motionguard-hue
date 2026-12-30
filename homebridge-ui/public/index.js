@@ -1019,7 +1019,7 @@
       if (trigger.device) {
         const info = document.createElement('p');
         info.className = 'small text-muted';
-        info.textContent = [trigger.device.name, trigger.device.serviceName, trigger.device.plugin, trigger.device.bridge, trigger.device.event, 'Apple Home automation required'].filter(Boolean).join(' · ');
+        info.textContent = [trigger.device.name, trigger.device.serviceName, trigger.device.plugin, trigger.device.bridge, trigger.device.event, (trigger.provider === 'hue' ? 'Direct event route · live event not verified' : 'Apple Home automation required · live event not verified')].filter(Boolean).join(' · ');
         card.appendChild(info);
       }
       const checkbox = (caption, checked, change) => {
@@ -1066,7 +1066,7 @@
       remove.className = 'btn btn-outline-danger btn-sm mt-2';
       remove.textContent = 'Remove source';
       remove.addEventListener('click', () => {
-        confirmInline(remove, 'Remove this source and its Apple Home accessory after restart?', () => {
+        confirmInline(remove, 'Remove this source and its route after restart? Any associated Apple Home switch will also be removed.', () => {
           config.triggers = config.triggers.filter(t => t !== trigger);
           scheduleSync(); renderTriggers();
         });
@@ -1164,13 +1164,13 @@
     try {
       let timeout;
       const result = await Promise.race([
-        window.homebridge.request('/discover-sources', {}),
+        window.homebridge.request('/discover-sources', bridgeCredentialsReady() ? bridgePayload() : {}),
         new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Discovery request timed out after 15 seconds')), 15000); })
       ]).finally(() => clearTimeout(timeout));
       discoveredSources = result.devices || [];
-      status.textContent = discoveredSources.length + ' cached source services found. ' +
+      status.textContent = discoveredSources.length + ' source services found. ' +
         (result.skipped ? result.skipped + ' cache file(s) unreadable. ' : '') +
-        'Inventory only; availability and event delivery are not verified.';
+        'Inventory only; availability and event delivery are not verified.' + (result.hueWarning ? ' Hue discovery: ' + result.hueWarning : '');
     } catch (error) {
       discoveredSources = [];
       status.textContent = 'Accessory discovery failed: ' + String(error?.message || error).slice(0, 250) + '. Manual sources remain supported.';
@@ -1181,7 +1181,7 @@
     if (!device || !(config?.zones || []).length) return;
     if (!Array.isArray(config.triggers)) config.triggers = [];
     if (config.triggers.some(t => t.device?.id === device.id)) return;
-    config.triggers.push({ id: makeZoneId().replace(/^zone-/, 'source-'), name: device.name, provider: 'homekit', enabled: true, zoneIds: [], device });
+    config.triggers.push({ id: makeZoneId().replace(/^zone-/, 'source-'), name: device.name, provider: device.provider === 'hue' ? 'hue' : 'homekit', enabled: true, zoneIds: [], device });
     renderTriggers(); scheduleSync();
   });
 
