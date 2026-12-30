@@ -526,3 +526,7 @@ MotionGuard for Hue is an independent Homebridge project and is not affiliated w
 ## Motion source routing (development preview)
 
 Create a managed lighting zone, then add a named Motion Source under **Motion Sources & Trigger Routes** and select its target zones. Save and restart Homebridge. In Apple Home, create one automation per camera or sensor that turns on its corresponding MotionGuard Source switch. Future target changes can be made in MotionGuard without changing that automation. Existing zone triggers remain supported; avoid connecting the same event to both paths. Source switches do not discover Ring devices or subscribe directly to Ring events. Each target retains its existing zone settings and restore logic. Shared lights remain subject to existing overlap protection. Removing a source removes its HomeKit accessory after restart.
+
+### Discover Homebridge sources (alpha.2)
+
+Use **Discover Homebridge Sources** to select cached motion, doorbell, contact or occupancy services from the local main and child bridge accessory caches. The selector stores a stable service identity and labels; it does not subscribe to events or prove a device is online. Connect the selected service to its new virtual switch using an Apple Home automation. Devices absent from the cache may not appear. Manual source creation remains available. Discovery is read-only and does not return accessory contexts or credentials. No insecure mode or additional account credentials are required.
