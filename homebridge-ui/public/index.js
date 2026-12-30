@@ -1019,7 +1019,7 @@
       if (trigger.device) {
         const info = document.createElement('p');
         info.className = 'small text-muted';
-        info.textContent = [trigger.device.name, trigger.device.serviceName, trigger.device.plugin, trigger.device.bridge, trigger.device.event, (trigger.provider === 'hue' ? 'Direct event route · live event not verified' : 'Apple Home automation required · live event not verified')].filter(Boolean).join(' · ');
+        info.textContent = [trigger.device.name, trigger.device.serviceName, trigger.device.plugin, trigger.device.bridge, trigger.device.event, (trigger.provider === 'ring' ? 'Experimental direct Ring route · live event not verified' : trigger.provider === 'hue' ? 'Direct event route · live event not verified' : 'Apple Home automation required · live event not verified')].filter(Boolean).join(' · ');
         card.appendChild(info);
       }
       const checkbox = (caption, checked, change) => {
@@ -1164,7 +1164,7 @@
     try {
       let timeout;
       const result = await Promise.race([
-        window.homebridge.request('/discover-sources', bridgeCredentialsReady() ? bridgePayload() : {}),
+        window.homebridge.request('/discover-sources', { ...(bridgeCredentialsReady() ? bridgePayload() : {}), ringProviderEnabled: config.ringProviderEnabled === true }),
         new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Discovery request timed out after 15 seconds')), 15000); })
       ]).finally(() => clearTimeout(timeout));
       discoveredSources = result.devices || [];
@@ -1181,7 +1181,7 @@
     if (!device || !(config?.zones || []).length) return;
     if (!Array.isArray(config.triggers)) config.triggers = [];
     if (config.triggers.some(t => t.device?.id === device.id)) return;
-    config.triggers.push({ id: makeZoneId().replace(/^zone-/, 'source-'), name: device.name, provider: device.provider === 'hue' ? 'hue' : 'homekit', enabled: true, zoneIds: [], device });
+    config.triggers.push({ id: makeZoneId().replace(/^zone-/, 'source-'), name: device.name, provider: ['ring', 'hue'].includes(device.provider) ? device.provider : 'homekit', enabled: true, zoneIds: [], device });
     renderTriggers(); scheduleSync();
   });
 
