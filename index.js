@@ -199,8 +199,10 @@ class HueMotionRestorePlatform {
         const results = await this.sourceRouter.receiveRingMotion(id);
         results.forEach(report);
         const all = results.flat();
-        return { dispatched: all.filter(r => r.dispatched).length, failed: all.filter(r => !r.dispatched).length };
+        return { dispatched: all.filter(r => r.dispatched).length, failed: all.filter(r => !r.dispatched).length,
+          outcomes: all.map(r => ({ zoneId: r.zoneId, status: r.dispatched ? (r.outcome?.status || 'unknown') : 'dispatch-error' })) };
       }, this.log);
+      this.ringProvider.verbose = this.config.debug === true;
       this.ringProvider.start().catch(() => {
         this.ringProvider.stop('startup-failed');
         this.log.error('Direct Ring provider startup failed. Check enrollment and pinned client installation; HomeKit and Hue providers remain available.');
@@ -906,10 +908,18 @@ class HueMotionRestorePlatform {
 
   async handleZoneMotionPulse(zoneId, source, options = {}) {
     const perfStarted = process.hrtime.bigint();
+    const outcome = (status, details = {}) => {
+      const result = { status, ...details };
+      this.ringProvider?.recordZoneOutcome(zoneId, 'motion', result);
+      if (this.config.debug || ['failed', 'partial', 'writes-failed'].includes(status)) {
+        this.log.info('Zone outcome [' + zoneId + ']: ' + status);
+      }
+      return result;
+    };
     const zone = this.zoneMap.get(zoneId);
     if (!zone) {
       this.log.warn(`Motion pulse ignored because zone "${zoneId}" is not configured.`);
-      return;
+      return outcome('unknown-zone');
     }
 
     const bypassNightOnly = Boolean(options.bypassNightOnly);
@@ -918,39 +928,39 @@ class HueMotionRestorePlatform {
 
     if (!this.zoneControls(zone).enabled) {
       if (this.config.debug) this.log.info(`Ignored ${source} pulse because zone "${zone.name}" is disabled.`);
-      return;
+      return outcome('disabled');
     }
 
     if (!zone.lights.length) {
       if (this.config.debug) this.log.info(`Ignored ${source} pulse because zone "${zone.name}" is staged but has no Hue lights yet.`);
-      return;
+      return outcome('no-lights');
     }
 
     if (runtime.restoreInProgress || runtime.motionInProgress) {
       runtime.pendingPulse = { source, options: { bypassNightOnly, manualTest } };
       if (this.config.debug) this.log.info(`Queued ${source} pulse for zone "${zone.name}" until current work completes.`);
-      return;
+      return outcome('queued');
     }
 
     if (!manualTest && this.isZonePaused(zone.id)) {
       if (this.config.debug) this.log.info(`Ignored ${source} pulse because zone "${zone.name}" is temporarily paused.`);
-      return;
+      return outcome('paused');
     }
 
     if (!manualTest && this.settings.securityMode === 'party') {
       if (this.config.debug) this.log.info(`Ignored ${source} pulse because Security Party mode is active.`);
-      return;
+      return outcome('party-mode');
     }
 
     if (!manualTest && !bypassNightOnly && !this.isNightAllowedFor(zone)) {
       if (this.config.debug) this.log.info(`Ignored ${source} pulse because Night Only is active for zone "${zone.name}" and it is currently daytime.`);
-      return;
+      return outcome('daylight-blocked');
     }
 
     if (runtime.snapshot) {
       this.log.info(`Motion pulse (${source}) — extending zone "${zone.name}" restore timer.`);
       this.scheduleZoneRestore(zoneId);
-      return;
+      return outcome('extended');
     }
 
     runtime.motionInProgress = true;
@@ -962,7 +972,7 @@ class HueMotionRestorePlatform {
       let selected = this.hue.resolveConfiguredLights(allLights, zone.lights);
       if (!selected.length) {
         this.log.warn(`Motion pulse received for zone "${zone.name}", but no configured Hue lights could be resolved.`);
-        return;
+        return outcome('unresolved-lights');
       }
 
       const activeElsewhere = this.getActiveLightIds(zoneId);
@@ -973,7 +983,7 @@ class HueMotionRestorePlatform {
       }
       if (!selected.length) {
         this.log.warn(`Zone "${zone.name}" has no available lights after overlap protection; pulse ignored.`);
-        return;
+        return outcome('overlap-blocked');
       }
 
       const effective = this.zoneEffectiveSettings(zone);
@@ -1032,6 +1042,10 @@ class HueMotionRestorePlatform {
       }
 
       this.armRuntimeTimer(runtime, runtime.restoreAt);
+      const succeeded = writeResults.filter(r => r.status === 'fulfilled').length;
+      const failed = writeResults.length - succeeded;
+      return outcome(failed === 0 ? 'applied' : succeeded ? 'partial' : 'writes-failed',
+        { succeeded, failed, skipped: skipped.length });
     } catch (error) {
       this.log.error(`Motion pulse failed for zone "${zone.name}": ${error.message}`);
       runtime.snapshot = null;
@@ -1041,6 +1055,7 @@ class HueMotionRestorePlatform {
       runtime.hardStopAt = null;
       this.persistActiveOverrides();
       this.updateZoneActivity(zoneId, false);
+      return outcome('failed');
     } finally {
       runtime.motionInProgress = false;
 
@@ -1048,10 +1063,7 @@ class HueMotionRestorePlatform {
         const requestedReason = runtime.restoreRequestedReason;
         runtime.restoreRequestedReason = null;
         await this.restoreZoneNow(zoneId, requestedReason);
-        return;
-      }
-
-      if (runtime.pendingPulse) {
+      } else if (runtime.pendingPulse) {
         const pending = runtime.pendingPulse;
         runtime.pendingPulse = null;
         await this.handleZoneMotionPulse(zoneId, pending.source, pending.options);
@@ -1177,6 +1189,7 @@ class HueMotionRestorePlatform {
     runtime.restoreInProgress = true;
     this.clearRuntimeTimer(runtime);
     let completed = false;
+    const record = (status, details = {}) => this.ringProvider?.recordZoneOutcome(zoneId, 'restore', { status, ...details });
 
     try {
       const protect = this.settings.protectManualChanges;
@@ -1187,6 +1200,7 @@ class HueMotionRestorePlatform {
           currentLights = (await this.getHueLightsFast()).lights;
         } catch (error) {
           this.log.error(`Could not verify manual changes before restoring zone "${zoneId}". Protect Manual Changes is enabled, so restore is being deferred (fail closed): ${error.message}`);
+          record('verification-deferred');
           this.scheduleRecoveryRetry(runtime, `Zone "${zoneId}" could not be securely verified.`);
           return;
         }
@@ -1194,6 +1208,7 @@ class HueMotionRestorePlatform {
 
       this.log.info(`Restoring previous Hue state for zone "${zoneId}" (${reason}).`);
       const restoreJobs = [];
+      let skipped = 0;
       let refreshedLights = null;
       let refreshedOnce = false;
 
@@ -1219,6 +1234,7 @@ class HueMotionRestorePlatform {
               if (this.config.debug) {
                 this.log.info(`Restore check for ${saved.name} [${id}]: expected ${JSON.stringify(expected)}; current ${JSON.stringify(current?.state || null)}.`);
               }
+              skipped++;
               continue;
             }
           }
@@ -1239,7 +1255,9 @@ class HueMotionRestorePlatform {
         }
       }
 
+      const succeeded = restoreResults.length - failures;
       if (failures) {
+        record('restore-retry', { succeeded, failed: failures, skipped });
         this.scheduleRecoveryRetry(runtime, `Zone "${zoneId}" had ${failures} restore failure(s).`);
         return;
       }
@@ -1251,6 +1269,7 @@ class HueMotionRestorePlatform {
       runtime.hardStopAt = null;
       completed = true;
       this.persistActiveOverrides();
+      record(skipped ? (succeeded ? 'restored-with-skips' : 'protected-skip') : 'restored', { succeeded, failed: 0, skipped });
     } finally {
       runtime.restoreInProgress = false;
       const pending = runtime.pendingPulse;
