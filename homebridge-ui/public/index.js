@@ -1004,7 +1004,7 @@
   });
 
   $('#saveMotionGuardConfig').addEventListener('click', () => saveMotionGuardConfig(true));
-  $('[data-tab]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
+  $$('[data-tab]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
   $('#discoverLights').addEventListener('click', () => discoverHueLights({ quiet: false }));
 
   function updateSourcePicker() {
