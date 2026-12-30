@@ -18,7 +18,7 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
   function confirmInline(button, message, action) {
-    const existing = button.parentElement.querySelector('.hmr-confirm');
+    const existing = (button.closest('.hmr-zone') || button.parentElement).querySelector('.hmr-confirm');
     if (existing) { existing.remove(); return; }
     const box = document.createElement('div');
     box.className = 'hmr-confirm alert alert-warning mt-2';
@@ -31,7 +31,9 @@
     yes.addEventListener('click', () => { box.remove(); action(); });
     no.addEventListener('click', () => box.remove());
     box.append(text, yes, no);
-    button.parentElement.appendChild(box);
+    const header = button.closest('.hmr-zone-head');
+    if (header) header.insertAdjacentElement('afterend', box);
+    else button.parentElement.appendChild(box);
     window.homebridge.fixScrollHeight?.();
   }
 
@@ -121,71 +123,76 @@
     zones.forEach((zone, index) => { zone.primary = index === primaryIndex; });
   }
 
-  let syncQueue = Promise.resolve();
   let configRevision = 0;
+  let persistedRevision = 0;
   let savingConfig = false;
+  let credentialReview = false;
+  const credentialKeys = new Set(['bridgeHost', 'bridgeId', 'certificateFingerprint', 'hueApplicationKey']);
+  const openZones = new Set();
 
   function setSyncStatus(message) {
     const status = $('#configSyncStatus');
     if (status) status.textContent = message;
   }
 
-  function scheduleSync() {
+  function scheduleSync(immediate = false) {
     configRevision++;
     window.homebridge.disableSaveButton?.();
-    setSyncStatus('Changes pending synchronization…');
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => { syncConfig(); }, 180);
+    if (credentialReview) {
+      setSyncStatus('Bridge connection changes pending. Review and click Save now / Retry.');
+      return;
+    }
+    setSyncStatus('Unsaved changes · saving automatically…');
+    syncTimer = setTimeout(() => saveMotionGuardConfig(false), immediate ? 0 : 750);
   }
 
-  function syncConfig() {
+  async function saveMotionGuardConfig(explicit = false) {
+    if (!config || savingConfig || (credentialReview && !explicit)) return;
     clearTimeout(syncTimer);
-    const revision = configRevision;
-    const snapshot = clone(config);
-    window.homebridge.disableSaveButton?.();
-    syncQueue = syncQueue.catch(() => {}).then(async () => {
-      await window.homebridge.updatePluginConfig([snapshot]);
-      if (revision === configRevision && !savingConfig) {
-        setSyncStatus('Configuration synchronized. Click Save MotionGuard Configuration or Homebridge Save to persist.');
-        window.homebridge.enableSaveButton?.();
-      }
-    });
-    return syncQueue.catch(error => {
-      if (revision === configRevision) setSyncStatus('Synchronization failed. Retry saving.');
-      window.homebridge.toast.error(error.message || String(error), 'Could not update configuration');
-      return false;
-    }).then(result => result !== false);
-  }
-
-  async function saveMotionGuardConfig() {
-    if (!config || savingConfig) return;
     savingConfig = true;
+    if (explicit) credentialReview = false;
     const button = $('#saveMotionGuardConfig');
     button.disabled = true;
     window.homebridge.disableSaveButton?.();
-    window.homebridge.showSpinner?.();
-    let savedRevision = -1;
+    setSyncStatus('Saving changes…');
+    let failed = false;
     try {
-      let revision;
       do {
-        revision = configRevision;
-        if (!await syncConfig()) throw new Error('Configuration synchronization failed.');
-      } while (revision !== configRevision);
-      await window.homebridge.savePluginConfig();
-      savedRevision = revision;
-      if (revision === configRevision) setSyncStatus('Configuration saved to disk. Restart Homebridge to apply changes.');
-      else setSyncStatus('Saved earlier changes. New changes still need saving.');
-      window.homebridge.toast.success('MotionGuard configuration saved.', 'MotionGuard for Hue');
+        const revision = configRevision;
+        const snapshot = clone(config);
+        await window.homebridge.updatePluginConfig([snapshot]);
+        if (credentialReview || revision !== configRevision) {
+          if (credentialReview) break;
+          continue;
+        }
+        await window.homebridge.savePluginConfig();
+        persistedRevision = revision;
+      } while (!credentialReview && persistedRevision !== configRevision);
+      if (credentialReview) setSyncStatus('Bridge connection changes pending. Review and click Save now / Retry.');
+      else setSyncStatus('All changes saved · restart child bridge to apply.');
     } catch (error) {
-      setSyncStatus('Save failed. Retry saving before closing settings.');
+      failed = true;
+      setSyncStatus('Save failed · click Save now / Retry before closing.');
       window.homebridge.toast.error(error.message || String(error), 'Could not save configuration');
     } finally {
       savingConfig = false;
       button.disabled = false;
-      window.homebridge.hideSpinner?.();
-      if (savedRevision === configRevision) window.homebridge.enableSaveButton?.();
-      else if (savedRevision >= 0) await syncConfig();
+      if (!failed && !credentialReview && persistedRevision !== configRevision) {
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(() => saveMotionGuardConfig(false), 750);
+      }
     }
+  }
+
+  function selectTab(name) {
+    $$('.hmr-panel').forEach(panel => { panel.hidden = panel.dataset.panel !== name; });
+    $$('[data-tab]').forEach(button => {
+      const active = button.dataset.tab === name;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    window.homebridge.fixScrollHeight?.();
   }
 
   function setBasicFields() {
@@ -204,6 +211,7 @@
 
   function readBasicField(field) {
     const key = field.dataset.key;
+    if (credentialKeys.has(key)) credentialReview = true;
     if (field.dataset.boolean === 'true') {
       config[key] = field.checked;
     } else if (field.dataset.number === 'true') {
@@ -571,7 +579,8 @@
       entire.indeterminate = selectedCount > 0 && selectedCount < services.length;
       entire.addEventListener('change', () => {
         services.forEach((light) => setZoneLightSelected(zone, light, entire.checked));
-        scheduleSync();
+        openZones.delete(zone.id);
+        scheduleSync(true);
         renderZones();
       });
     }
@@ -793,6 +802,26 @@
       });
     });
 
+    const body = $('.hmr-zone-body', el);
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'btn btn-outline-primary btn-sm hmr-zone-toggle';
+    const summary = document.createElement('span');
+    summary.className = 'hmr-zone-summary';
+    summary.textContent = (zone.lights || []).length + ' light service(s)';
+    function refreshOpen() {
+      const expanded = openZones.has(zone.id);
+      body.hidden = !expanded;
+      toggle.textContent = expanded ? 'Collapse' : 'Configure';
+      toggle.setAttribute('aria-expanded', String(expanded));
+    }
+    toggle.addEventListener('click', () => {
+      if (openZones.has(zone.id)) openZones.delete(zone.id); else openZones.add(zone.id);
+      refreshOpen();
+      window.homebridge.fixScrollHeight?.();
+    });
+    $('.hmr-zone-head', el).append(summary, toggle);
+    refreshOpen();
     renderLights(zone, $('.lights-list', el));
 
     const overrides = $('.overrides', el);
@@ -943,7 +972,8 @@
       renderZones();
       renderLegacyBanner();
       $('#saveMotionGuardConfig').disabled = false;
-      window.homebridge.enableSaveButton();
+      window.homebridge.disableSaveButton?.();
+      setSyncStatus('Ready · changes autosave.');
     } catch (error) {
       window.homebridge.toast.error(error.message || String(error), 'MotionGuard for Hue UI failed to load');
     } finally {
@@ -971,7 +1001,9 @@
     $('#toggleKey').textContent = show ? 'Hide' : 'Show';
   });
 
-  $('#saveMotionGuardConfig').addEventListener('click', saveMotionGuardConfig);
+  $('#saveMotionGuardConfig').addEventListener('click', () => saveMotionGuardConfig(true));
+  $('[data-tab]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
+  selectTab('zones');
 
   $('#discoverLights').addEventListener('click', () => discoverHueLights({ quiet: false }));
 
@@ -1018,7 +1050,7 @@
     if (!device || !(config?.zones || []).length) return;
     if (!Array.isArray(config.triggers)) config.triggers = [];
     if (config.triggers.some(t => t.device?.id === device.id)) return;
-    config.triggers.push({ id: makeZoneId().replace(/^zone-/, 'source-'), name: device.name + ' - ' + device.event, provider: 'homekit', enabled: true, zoneIds: [], device });
+    config.triggers.push({ id: makeZoneId().replace(/^zone-/, 'source-'), name: device.name, provider: 'homekit', enabled: true, zoneIds: [], device });
     renderTriggers(); scheduleSync();
   });
 
@@ -1038,7 +1070,9 @@
     }
     if (!Array.isArray(config.zones)) config.zones = [];
     config.zoneManagerVersion = 2;
-    config.zones.push(newZone());
+    const zone = newZone();
+    config.zones.push(zone);
+    openZones.add(zone.id);
     ensureSinglePrimary(config.zones);
     renderZones();
     scheduleSync();
