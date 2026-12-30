@@ -17,6 +17,24 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
+  function confirmInline(button, message, action) {
+    const existing = button.parentElement.querySelector('.hmr-confirm');
+    if (existing) { existing.remove(); return; }
+    const box = document.createElement('div');
+    box.className = 'hmr-confirm alert alert-warning mt-2';
+    const text = document.createElement('div');
+    text.textContent = message;
+    const yes = document.createElement('button');
+    yes.type = 'button'; yes.className = 'btn btn-danger btn-sm me-2 mt-2'; yes.textContent = 'Confirm deletion';
+    const no = document.createElement('button');
+    no.type = 'button'; no.className = 'btn btn-secondary btn-sm mt-2'; no.textContent = 'Cancel';
+    yes.addEventListener('click', () => { box.remove(); action(); });
+    no.addEventListener('click', () => box.remove());
+    box.append(text, yes, no);
+    button.parentElement.appendChild(box);
+    window.homebridge.fixScrollHeight?.();
+  }
+
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
   }
@@ -711,11 +729,15 @@
       const warning = zone.legacyTrigger
         ? `Delete ${zone.name}? This zone owns the existing legacy Ring Motion Pulse accessory. Its HomeKit automation will be removed after restart.`
         : `Delete ${zone.name}? Its MotionGuard zone accessory and Apple Home services will be removed after restart.`;
-      if (!window.confirm(warning)) return;
-      config.zones.splice(index, 1);
-      ensureSinglePrimary(config.zones);
-      renderZones();
-      scheduleSync();
+      confirmInline($('.delete-zone', el), warning + ' Existing source routes to this zone will also be removed.', () => {
+        config.zones = config.zones.filter(z => z.id !== zone.id);
+        for (const trigger of config.triggers || []) {
+          trigger.zoneIds = (trigger.zoneIds || []).filter(id => id !== zone.id);
+        }
+        ensureSinglePrimary(config.zones);
+        scheduleSync();
+        renderZones();
+      });
     });
 
     renderLights(zone, $('.lights-list', el));
@@ -830,9 +852,10 @@
       remove.className = 'btn btn-outline-danger btn-sm mt-2';
       remove.textContent = 'Remove source';
       remove.addEventListener('click', () => {
-        if (!window.confirm('Remove this source and its Apple Home accessory after restart?')) return;
-        config.triggers = config.triggers.filter(t => t !== trigger);
-        renderTriggers(); scheduleSync();
+        confirmInline(remove, 'Remove this source and its Apple Home accessory after restart?', () => {
+          config.triggers = config.triggers.filter(t => t !== trigger);
+          scheduleSync(); renderTriggers();
+        });
       });
       card.appendChild(remove);
       host.appendChild(card);
@@ -920,14 +943,18 @@
     button.disabled = true;
     status.textContent = 'Reading local cached accessories…';
     try {
-      const result = await window.homebridge.request('/discover-sources');
+      let timeout;
+      const result = await Promise.race([
+        window.homebridge.request('/discover-sources', {}),
+        new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Discovery request timed out after 15 seconds')), 15000); })
+      ]).finally(() => clearTimeout(timeout));
       discoveredSources = result.devices || [];
       status.textContent = discoveredSources.length + ' cached source services found. ' +
         (result.skipped ? result.skipped + ' cache file(s) unreadable. ' : '') +
         'Inventory only; availability and event delivery are not verified.';
-    } catch {
+    } catch (error) {
       discoveredSources = [];
-      status.textContent = 'Accessory discovery unavailable. Manual sources remain supported.';
+      status.textContent = 'Accessory discovery failed: ' + String(error?.message || error).slice(0, 250) + '. Manual sources remain supported.';
     } finally { button.disabled = false; updateSourcePicker(); }
   });
   $('#addDiscoveredSource').addEventListener('click', () => {
