@@ -3,7 +3,7 @@
   "pluginType": "platform",
   "singular": true,
   "customUi": true,
-  "headerDisplay": "### MotionGuard for Hue v0.8.4 — Hue Color Preservation\nKeep existing Hue colors during motion, restore reliably, and retain the low-latency Apple Home workflow.",
+  "headerDisplay": "### MotionGuard for Hue v0.9.0-alpha.2 — Accessory Discovery",
   "footerDisplay": "Existing zones without Motion Color Mode keep Bright White for backwards compatibility. Set Preserve Existing Color for a green-at-sunset automation. Apple Home accessories remain unchanged.",
   "x-branding": {
     "imagePath": "branding/banner.png",
@@ -311,6 +311,35 @@
               "uniqueItems": true,
               "items": {
                 "type": "string"
+              }
+            },
+            "device": {
+              "type": "object",
+              "description": "Cached accessory identity for setup guidance only; not a live event connection.",
+              "required": [
+                "id",
+                "name",
+                "event"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "serviceName": {
+                  "type": "string"
+                },
+                "event": {
+                  "type": "string"
+                },
+                "plugin": {
+                  "type": "string"
+                },
+                "bridge": {
+                  "type": "string"
+                }
               }
             }
           }
