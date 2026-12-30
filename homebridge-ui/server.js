@@ -62,9 +62,20 @@ function publicFixture(fixture) {
       super();
       this.onRequest('/discover-lights', this.discoverLights.bind(this));
       this.onRequest('/bridge-health', this.bridgeHealth.bind(this));
-      this.onRequest('/discover-sources', async () => {
-        try { return await discoverSources(this.homebridgeStoragePath); }
-        catch (error) { throw new RequestError(safeMessage(error)); }
+      this.onRequest('/discover-sources', async payload => {
+        try {
+          const result = await discoverSources(this.homebridgeStoragePath);
+          if (!payload?.bridgeHost || !payload?.hueApplicationKey || !payload?.bridgeId || !payload?.certificateFingerprint) return result;
+          const client = buildClient(payload);
+          try {
+            const direct = await client.getMotionSources();
+            return { ...result, devices: [...(result.devices || []), ...direct] };
+          } catch (error) {
+            return { ...result, hueWarning: safeMessage(error) };
+          } finally {
+            client.stopEventStream();
+          }
+        } catch (error) { throw new RequestError(safeMessage(error)); }
       });
       this.ready();
     }
