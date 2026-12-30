@@ -34,7 +34,7 @@
     const header = button.closest('.hmr-zone-head');
     if (header) header.insertAdjacentElement('afterend', box);
     else button.parentElement.appendChild(box);
-    window.homebridge.fixScrollHeight?.();
+    window.homebridge?.fixScrollHeight?.();
   }
 
   function clone(value) {
@@ -210,6 +210,7 @@
   }
 
   function readBasicField(field) {
+    if (!config || !initialized) return;
     const key = field.dataset.key;
     if (credentialKeys.has(key)) credentialReview = true;
     if (field.dataset.boolean === 'true') {
@@ -968,6 +969,7 @@
       const version = window.homebridge.plugin?.installedVersion;
       if (version) $('#versionBadge').textContent = `v${version}`;
       setBasicFields();
+      selectTab('zones');
       renderBridgeHealth();
       renderZones();
       renderLegacyBanner();
@@ -1003,8 +1005,6 @@
 
   $('#saveMotionGuardConfig').addEventListener('click', () => saveMotionGuardConfig(true));
   $('[data-tab]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
-  selectTab('zones');
-
   $('#discoverLights').addEventListener('click', () => discoverHueLights({ quiet: false }));
 
   function updateSourcePicker() {
