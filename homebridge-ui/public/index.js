@@ -1177,6 +1177,44 @@
       status.textContent = 'Accessory discovery failed: ' + String(error?.message || error).slice(0, 250) + '. Manual sources remain supported.';
     } finally { button.disabled = false; updateSourcePicker(); }
   });
+  $('#refreshRingDiagnostics').addEventListener('click', async () => {
+    const button = $('#refreshRingDiagnostics');
+    const host = $('#ringDiagnostics');
+    button.disabled = true;
+    host.textContent = 'Loading diagnostics…';
+    try {
+      const data = await window.homebridge.request('/ring-diagnostics', {});
+      host.replaceChildren();
+      const summary = document.createElement('p');
+      summary.textContent = 'Provider: ' + data.state + (data.stale ? ' · stale or unavailable' : ' · recent runtime snapshot') +
+        (data.updatedAt ? ' · updated ' + formatCheckedAt(data.updatedAt) : '') +
+        '. Subscription attachment does not prove cloud push connectivity. Zone dispatch does not prove physical light activation.';
+      host.appendChild(summary);
+      for (const camera of data.cameras || []) {
+        const row = document.createElement('div');
+        row.className = 'border rounded p-2 mb-2';
+        const title = document.createElement('strong');
+        title.textContent = camera.name;
+        row.appendChild(title);
+        for (const line of [
+          'Subscription: ' + camera.subscription,
+          'Received: ' + camera.received + ' · Motion: ' + camera.accepted + ' · Filtered: ' + camera.filtered,
+          'Routed events: ' + camera.routed + ' · No dispatch: ' + camera.noDispatch + ' · Route errors: ' + camera.routeErrors,
+          'Last category: ' + (camera.lastCategory || 'None'),
+          'Last notification: ' + (formatCheckedAt(camera.lastNotificationAt) || 'None'),
+          'Last motion: ' + (formatCheckedAt(camera.lastMotionAt) || 'None'),
+          'Last dispatch: ' + (formatCheckedAt(camera.lastDispatchAt) || 'None'),
+        ]) {
+          const detail = document.createElement('div');
+          detail.textContent = line;
+          row.appendChild(detail);
+        }
+        host.appendChild(row);
+      }
+    } catch {
+      host.textContent = 'Unable to read Ring runtime diagnostics.';
+    } finally { button.disabled = false; }
+  });
   $('#addDiscoveredSource').addEventListener('click', () => {
     const device = discoveredSources.find(d => d.id === $('#sourcePicker').value);
     if (!device || !(config?.zones || []).length) return;
