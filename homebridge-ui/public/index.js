@@ -75,6 +75,7 @@
     delete next.directRingEnabled;
     delete next.directRingDebug;
     delete next.ringRefreshToken;
+    next.ringProviderEnabled = next.ringProviderEnabled === true;
     next.performanceLogging = next.performanceLogging !== false;
     next.debug = Boolean(next.debug);
 
@@ -199,7 +200,7 @@
     $$('.config-field').forEach((field) => {
       const key = field.dataset.key;
       const value = config[key];
-      if (field.dataset.boolean === 'true') {
+      if (field.type === 'checkbox' || field.dataset.boolean === 'true') {
         field.checked = value === undefined
           ? field.dataset.defaultBoolean === 'true'
           : Boolean(value);
@@ -213,7 +214,7 @@
     if (!config || !initialized) return;
     const key = field.dataset.key;
     if (credentialKeys.has(key)) credentialReview = true;
-    if (field.dataset.boolean === 'true') {
+    if (field.type === 'checkbox' || field.dataset.boolean === 'true') {
       config[key] = field.checked;
     } else if (field.dataset.number === 'true') {
       if (field.value === '') delete config[key];
