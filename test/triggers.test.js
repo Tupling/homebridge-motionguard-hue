@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeTriggers, routeTrigger, createMomentaryPulse } = require('../lib/triggers');
+const { normalizeTriggers, routeTrigger, createMomentaryPulse, SourceEventRouter, hueMotionIds } = require('../lib/triggers');
 const zones = [{ id: 'garage' }, { id: 'front' }];
 test('legacy configurations have no source triggers', () => {
   assert.deepEqual(normalizeTriggers(undefined, zones), []);
@@ -56,4 +56,32 @@ test('independent pulses do not block each other; failures reset', async () => {
   timers.forEach(fn => fn());
   assert.equal(a.active, false);
   assert.equal(b.active, false);
+});
+
+test('direct Hue events route only matching sources; duplicate delivery is suppressed', async () => {
+  const id = '12345678-1234-1234-1234-123456789abc';
+  const triggers = normalizeTriggers([
+    { id: 'hue1', provider: 'hue', device: { resourceId: id }, zoneIds: ['front'] },
+    { id: 'home1', provider: 'homekit', zoneIds: ['garage'] }
+  ], zones);
+  let now = 1000;
+  const calls = [];
+  const router = new SourceEventRouter(triggers, async (zone, source) => calls.push([zone, source.id]), { now: () => now });
+  await router.receiveHueMotion(id);
+  await router.receiveHueMotion(id);
+  await router.receive('hue1', 'homekit');
+  await router.receive('home1', 'homekit');
+  now += 800;
+  await router.receiveHueMotion(id);
+  assert.deepEqual(calls, [['front', 'hue1'], ['garage', 'home1'], ['front', 'hue1']]);
+});
+test('Hue parser accepts positive motion updates only, deduplicating resources within a frame', () => {
+  const motion = { type: 'motion', id: 'a', motion: { motion: true, motion_valid: true } };
+  assert.deepEqual(hueMotionIds([
+    { type: 'add', data: [motion] },
+    { type: 'update', data: [motion, motion, { ...motion, id: 'b', motion: { motion: false } },
+      { ...motion, id: 'c', motion: { motion: true, motion_valid: false } }] },
+    { type: 'delete', data: [motion] }
+  ]), ['a']);
+  assert.throws(() => normalizeTriggers([{ id: 'bad', provider: 'hue' }], zones));
 });
