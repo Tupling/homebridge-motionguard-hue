@@ -7,7 +7,7 @@ const {
   sanitizeRestoreState,
   stateLooksLikeMotion,
 } = require('./lib/hue-client');
-const { normalizeTriggers, routeTrigger, createMomentaryPulse } = require('./lib/triggers');
+const { normalizeTriggers, createMomentaryPulse, SourceEventRouter, hueMotionIds } = require('./lib/triggers');
 const { getSunTimes, isNight } = require('./lib/sun');
 const {
   effectiveLightSettings,
@@ -161,10 +161,10 @@ class HueMotionRestorePlatform {
     this.clearRetiredDirectRingState();
     this.logRuntimeDiagnostics();
     await this.logHueZoneInventory();
-    this.hue.startEventStream();
     await this.recoverPersistedOverrides();
     this.armAllPauseTimers();
     this.setupSourceTriggers();
+    this.hue.startEventStream();
   }
 
   setupSourceTriggers() {
@@ -175,8 +175,29 @@ class HueMotionRestorePlatform {
       this.log.error('Source trigger configuration invalid: ' + error.message);
       return;
     }
+    this.sourceRouter = new SourceEventRouter(triggers, (zoneId, trigger) =>
+      this.handleZoneMotionPulse(zoneId, trigger.name + (trigger.provider === 'hue' ? '/Hue Direct' : '/HomeKit Source'),
+        { bypassNightOnly: false, manualTest: false }), {
+      onEvent: trigger => this.log.info('Source trigger "' + trigger.name + '" received via ' +
+        trigger.provider + '; ' + trigger.zoneIds.length + ' target zone(s).'),
+    });
+    const report = results => {
+      for (const result of results) if (!result.dispatched) {
+        this.log.error('Source routing failed for ' + result.zoneId + ': ' + result.error.message);
+      }
+    };
+    this.hue.onResourceEvents = async payload => {
+      for (const id of hueMotionIds(payload)) {
+        const results = await this.sourceRouter.receiveHueMotion(id);
+        results.forEach(report);
+      }
+    };
     const desired = new Set();
     for (const trigger of triggers) {
+      if (trigger.provider === 'hue') {
+        this.log.info('Direct Hue source "' + trigger.name + '" configured; awaiting live motion event.');
+        continue;
+      }
       const seed = 'hue-motion-restore:source-trigger:' + trigger.id;
       const name = sanitizeHomeKitName('MotionGuard Source - ' + trigger.name);
       const accessory = this.getOrCreateAccessory(seed, name);
@@ -186,14 +207,9 @@ class HueMotionRestorePlatform {
         || accessory.addService(this.Service.Switch, name, 'source-trigger');
       this.applyServiceName(service, name);
       this.bindMomentarySwitch(service, name, async () => {
-        this.log.info('Source trigger "' + trigger.name + '" received; ' +
-          (trigger.enabled ? trigger.zoneIds.length + ' target zone(s).' : 'disabled.'));
-        const results = await routeTrigger(trigger, zoneId => this.handleZoneMotionPulse(
-          zoneId, trigger.name + '/HomeKit Source', { bypassNightOnly: false, manualTest: false }));
-        for (const result of results) {
-          if (!result.dispatched) this.log.error('Source routing failed for ' + result.zoneId + ': ' + result.error.message);
-        }
+        report(await this.sourceRouter.receive(trigger.id, 'homekit'));
       });
+      this.log.info('HomeKit source "' + trigger.name + '" configured; Apple Home automation required.');
       this.api.updatePlatformAccessories([accessory]);
     }
     const stale = [...this.cachedAccessories.values()].filter(a =>
