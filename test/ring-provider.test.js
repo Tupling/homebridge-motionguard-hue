@@ -22,3 +22,15 @@ test('camera diagnostic counters distinguish accepted and filtered events', () =
   assert.equal(camera.lastCategory, 'ding');
   assert.ok(camera.lastMotionAt);
 });
+
+ test('zone motion and restoration outcomes are counted independently', () => {
+  const provider = new RingProvider('/unused', () => {}, { info() {} });
+  provider.recordZoneOutcome('zone-a', 'motion', { status: 'daylight-blocked' });
+  provider.recordZoneOutcome('zone-a', 'motion', { status: 'applied', succeeded: 2, failed: 0 });
+  provider.recordZoneOutcome('zone-a', 'restore', { status: 'restored', succeeded: 2, skipped: 0 });
+  const zone = provider.diagnostics.zones[0];
+  assert.deepEqual(zone.motion, { 'daylight-blocked': 1, applied: 1 });
+  assert.deepEqual(zone.restore, { restored: 1 });
+  assert.equal(zone.lastMotion.status, 'applied');
+  assert.equal(zone.lastRestore.status, 'restored');
+});
