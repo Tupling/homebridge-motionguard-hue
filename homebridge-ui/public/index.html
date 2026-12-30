@@ -113,6 +113,11 @@
       <div class="alert alert-secondary small">
         Direct Ring is experimental and requires a separate enrollment and optional client installation. Enable it in Settings, restart, then discover sources. Never reuse another plugin's token. Ring inventory alone does not verify push delivery.
       </div>
+      <div class="border rounded p-3 mb-3">
+        <strong>Direct Ring diagnostics</strong>
+        <button id="refreshRingDiagnostics" type="button" class="btn btn-outline-primary btn-sm ms-2">Refresh diagnostics</button>
+        <div id="ringDiagnostics" class="small mt-2" role="status">Read the latest runtime snapshot. Counters reset when the child bridge restarts.</div>
+      </div>
       <div id="triggerRoutes"></div>
     </div>
   </div>
