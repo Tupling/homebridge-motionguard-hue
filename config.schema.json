@@ -3,7 +3,7 @@
   "pluginType": "platform",
   "singular": true,
   "customUi": true,
-  "headerDisplay": "### MotionGuard for Hue v0.9.0-alpha.3 — External Accessory Discovery",
+  "headerDisplay": "### MotionGuard for Hue v0.9.0-alpha.11.1 — Configuration Synchronization",
   "footerDisplay": "Existing zones without Motion Color Mode keep Bright White for backwards compatibility. Set Preserve Existing Color for a green-at-sunset automation. Apple Home accessories remain unchanged.",
   "x-branding": {
     "imagePath": "branding/banner.png",
@@ -239,7 +239,7 @@
           "Standard — Recommended",
           "Advanced — Add Protect, Test, Restore Now"
         ],
-        "description": "Compact removes auxiliary zone controls after restart. Existing source and direct zone trigger identities are retained. Automations using removed controls may need to be recreated."
+        "description": "Compact uses configured values and displayed defaults rather than hidden HomeKit controls. Review settings before restarting. Minimal also uses configured Night Only. Standard retains exposed controls."
       },
       "pauseDurationMinutes": {
         "title": "Pause Duration (minutes)",
