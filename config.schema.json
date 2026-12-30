@@ -228,16 +228,18 @@
         "type": "string",
         "default": "standard",
         "enum": [
+          "compact",
           "minimal",
           "standard",
           "advanced"
         ],
         "enumNames": [
+          "Compact — Source and zone triggers only",
           "Minimal — Enabled, Pause, Motion Trigger",
           "Standard — Recommended",
           "Advanced — Add Protect, Test, Restore Now"
         ],
-        "description": "Controls how many MotionGuard services are exposed inside each zone accessory in Apple Home."
+        "description": "Compact removes auxiliary zone controls after restart. Existing source and direct zone trigger identities are retained. Automations using removed controls may need to be recreated."
       },
       "pauseDurationMinutes": {
         "title": "Pause Duration (minutes)",
