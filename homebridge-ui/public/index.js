@@ -69,7 +69,7 @@
     if (next.nightOnly !== undefined) next.nightOnly = Boolean(next.nightOnly);
     if (next.protectManualChanges !== undefined) next.protectManualChanges = Boolean(next.protectManualChanges);
     if (next.securityMode !== undefined && !['normal', 'night', 'away', 'party'].includes(next.securityMode)) delete next.securityMode;
-    if (next.homekitProfile !== undefined && !['minimal', 'standard', 'advanced'].includes(next.homekitProfile)) delete next.homekitProfile;
+    if (next.homekitProfile !== undefined && !['compact', 'minimal', 'standard', 'advanced'].includes(next.homekitProfile)) delete next.homekitProfile;
     if (next.pauseDurationMinutes !== undefined) next.pauseDurationMinutes = Number(next.pauseDurationMinutes);
     next.maxOverrideSeconds = Number(next.maxOverrideSeconds || 600);
     delete next.directRingEnabled;
