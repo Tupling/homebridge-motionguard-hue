@@ -8,6 +8,7 @@ const {
   stateLooksLikeMotion,
 } = require('./lib/hue-client');
 const { normalizeTriggers, createMomentaryPulse, SourceEventRouter, hueMotionIds } = require('./lib/triggers');
+const { RingProvider } = require('./lib/ring-provider');
 const { getSunTimes, isNight } = require('./lib/sun');
 const {
   effectiveLightSettings,
@@ -108,6 +109,7 @@ class HueMotionRestorePlatform {
     });
 
     this.api.on('shutdown', () => {
+      this.ringProvider?.stop();
       this.clearAllRuntimeTimers();
       this.clearAllPauseTimers();
         this.hue?.stopEventStream?.();
@@ -176,7 +178,7 @@ class HueMotionRestorePlatform {
       return;
     }
     this.sourceRouter = new SourceEventRouter(triggers, (zoneId, trigger) =>
-      this.handleZoneMotionPulse(zoneId, trigger.name + (trigger.provider === 'hue' ? '/Hue Direct' : '/HomeKit Source'),
+      this.handleZoneMotionPulse(zoneId, trigger.name + ({ hue: '/Hue Direct', ring: '/Ring Direct', homekit: '/HomeKit Source' }[trigger.provider]),
         { bypassNightOnly: false, manualTest: false }), {
       onEvent: trigger => this.log.info('Source trigger "' + trigger.name + '" received via ' +
         trigger.provider + '; ' + trigger.zoneIds.length + ' target zone(s).'),
@@ -192,8 +194,22 @@ class HueMotionRestorePlatform {
         results.forEach(report);
       }
     };
+    if (this.config.ringProviderEnabled === true) {
+      this.ringProvider = new RingProvider(this.api.user.storagePath(), async id => {
+        const results = await this.sourceRouter.receiveRingMotion(id);
+        results.forEach(report);
+      }, this.log);
+      this.ringProvider.start().catch(() => {
+        this.ringProvider.stop();
+        this.log.error('Direct Ring provider startup failed. Check enrollment and pinned client installation; HomeKit and Hue providers remain available.');
+      });
+    }
     const desired = new Set();
     for (const trigger of triggers) {
+      if (trigger.provider === 'ring') {
+        this.log.info('Direct Ring source "' + trigger.name + '" configured; ' + (this.config.ringProviderEnabled === true ? 'awaiting live motion event.' : 'provider disabled.'));
+        continue;
+      }
       if (trigger.provider === 'hue') {
         this.log.info('Direct Hue source "' + trigger.name + '" configured; awaiting live motion event.');
         continue;
