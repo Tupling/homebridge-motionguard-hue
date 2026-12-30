@@ -300,7 +300,8 @@
             "provider": {
               "type": "string",
               "enum": [
-                "homekit"
+                "homekit",
+                "hue"
               ],
               "default": "homekit"
             },
@@ -317,7 +318,7 @@
             },
             "device": {
               "type": "object",
-              "description": "Cached accessory identity for setup guidance only; not a live event connection.",
+              "description": "Source identity: cached Homebridge metadata or direct Hue motion resource.",
               "required": [
                 "id",
                 "name",
@@ -341,6 +342,17 @@
                 },
                 "bridge": {
                   "type": "string"
+                },
+                "resourceId": {
+                  "type": "string",
+                  "description": "Hue v2 motion resource UUID for direct Hue sources."
+                },
+                "provider": {
+                  "type": "string",
+                  "enum": [
+                    "hue",
+                    "homekit"
+                  ]
                 }
               }
             }
