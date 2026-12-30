@@ -7,7 +7,7 @@ const {
   sanitizeRestoreState,
   stateLooksLikeMotion,
 } = require('./lib/hue-client');
-const { normalizeTriggers, routeTrigger } = require('./lib/triggers');
+const { normalizeTriggers, routeTrigger, createMomentaryPulse } = require('./lib/triggers');
 const { getSunTimes, isNight } = require('./lib/sun');
 const {
   effectiveLightSettings,
@@ -38,7 +38,7 @@ const SECURITY_MODES = [
   { value: 'party', name: 'Security Party', subtype: 'security-party' },
 ];
 
-const HOMEKIT_PROFILES = new Set(['minimal', 'standard', 'advanced']);
+const HOMEKIT_PROFILES = new Set(['compact', 'minimal', 'standard', 'advanced']);
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -185,22 +185,15 @@ class HueMotionRestorePlatform {
       const service = accessory.getServiceById(this.Service.Switch, 'source-trigger')
         || accessory.addService(this.Service.Switch, name, 'source-trigger');
       this.applyServiceName(service, name);
-      service.getCharacteristic(this.Characteristic.On)
-        .onGet(() => false)
-        .onSet(async value => {
-          if (!value) return;
-          try {
-            this.log.info('Source trigger "' + trigger.name + '" received; ' +
-              (trigger.enabled ? trigger.zoneIds.length + ' target zone(s).' : 'disabled.'));
-            const results = await routeTrigger(trigger, zoneId => this.handleZoneMotionPulse(
-              zoneId, trigger.name + '/HomeKit Source', { bypassNightOnly: false, manualTest: false }));
-            for (const result of results) {
-              if (!result.dispatched) this.log.error('Source routing failed for ' + result.zoneId + ': ' + result.error.message);
-            }
-          } finally {
-            setTimeout(() => service.updateCharacteristic(this.Characteristic.On, false), 600);
-          }
-        });
+      this.bindMomentarySwitch(service, name, async () => {
+        this.log.info('Source trigger "' + trigger.name + '" received; ' +
+          (trigger.enabled ? trigger.zoneIds.length + ' target zone(s).' : 'disabled.'));
+        const results = await routeTrigger(trigger, zoneId => this.handleZoneMotionPulse(
+          zoneId, trigger.name + '/HomeKit Source', { bypassNightOnly: false, manualTest: false }));
+        for (const result of results) {
+          if (!result.dispatched) this.log.error('Source routing failed for ' + result.zoneId + ': ' + result.error.message);
+        }
+      });
       this.api.updatePlatformAccessories([accessory]);
     }
     const stale = [...this.cachedAccessories.values()].filter(a =>
@@ -429,22 +422,29 @@ class HueMotionRestorePlatform {
     const triggerService = accessory.getServiceById(this.Service.Switch, 'zone-trigger')
       || accessory.getService(this.Service.Switch)
       || accessory.addService(this.Service.Switch, 'Motion Trigger', 'zone-trigger');
-    this.applyServiceName(triggerService, 'Motion Trigger');
-    triggerService.getCharacteristic(this.Characteristic.On)
-      .onGet(() => false)
-      .onSet(async (value) => {
-        if (!value) return;
-        try {
-          await this.handleZoneMotionPulse(zone.id, `${zone.name}/HomeKit`, {
-            bypassNightOnly: false,
-            manualTest: false,
-          });
-        } finally {
-          setTimeout(() => triggerService.updateCharacteristic(this.Characteristic.On, false), 600);
-        }
+    const label = suffix => sanitizeHomeKitName(zone.name.slice(0, 40) + ' - ' + suffix);
+    this.applyServiceName(triggerService, label('Motion Trigger'));
+    this.bindMomentarySwitch(triggerService, label('Motion Trigger'), async () => {
+      await this.handleZoneMotionPulse(zone.id, `${zone.name}/HomeKit`, {
+        bypassNightOnly: false,
+        manualTest: false,
       });
+    });
 
-    const enabledService = this.getOrAddService(accessory, this.Service.Switch, 'Enabled', 'zone-enabled');
+    // Keep the original trigger and accessory context for existing automations
+    // and persisted restoration state. Compact explicitly removes extra services.
+    if (profile === 'compact') {
+      triggerService.setPrimaryService(true);
+      for (const subtype of ['zone-enabled', 'zone-pause', 'zone-night-only',
+        'zone-protect-manual', 'zone-test', 'zone-restore-now']) {
+        this.removeServiceBySubtype(accessory, this.Service.Switch, subtype);
+      }
+      this.removeServiceBySubtype(accessory, this.Service.MotionSensor, 'zone-active');
+      this.api.updatePlatformAccessories([accessory]);
+      return;
+    }
+
+    const enabledService = this.getOrAddService(accessory, this.Service.Switch, label('Enabled'), 'zone-enabled');
     enabledService.setPrimaryService(true);
     enabledService.getCharacteristic(this.Characteristic.On)
       .onGet(() => Boolean(this.zoneControls(zone).enabled))
@@ -453,13 +453,13 @@ class HueMotionRestorePlatform {
         if (!value) await this.restoreZoneNow(zone.id, 'zone disabled from Apple Home');
       });
 
-    const pauseService = this.getOrAddService(accessory, this.Service.Switch, 'Pause', 'zone-pause');
+    const pauseService = this.getOrAddService(accessory, this.Service.Switch, label('Pause'), 'zone-pause');
     pauseService.getCharacteristic(this.Characteristic.On)
       .onGet(() => this.isZonePaused(zone.id))
       .onSet((value) => this.handleZonePauseWrite(zone.id, Boolean(value)));
 
     if (profile === 'standard' || profile === 'advanced') {
-      const nightService = this.getOrAddService(accessory, this.Service.Switch, 'Night Only', 'zone-night-only');
+      const nightService = this.getOrAddService(accessory, this.Service.Switch, label('Night Only'), 'zone-night-only');
       nightService.getCharacteristic(this.Characteristic.On)
         .onGet(() => Boolean(this.zoneControls(zone).nightOnly))
         .onSet((value) => this.persistZoneControls(zone.id, { nightOnly: Boolean(value) }));
@@ -467,7 +467,7 @@ class HueMotionRestorePlatform {
       const activityService = this.getOrAddService(
         accessory,
         this.Service.MotionSensor,
-        'Override Active',
+        label('Override Active'),
         'zone-active',
       );
       activityService.getCharacteristic(this.Characteristic.MotionDetected)
@@ -481,7 +481,7 @@ class HueMotionRestorePlatform {
       const protectionService = this.getOrAddService(
         accessory,
         this.Service.Switch,
-        'Protect Manual Changes',
+        label('Protect Manual Changes'),
         'zone-protect-manual',
       );
       protectionService.getCharacteristic(this.Characteristic.On)
@@ -491,7 +491,7 @@ class HueMotionRestorePlatform {
           this.refreshProtectionCharacteristics();
         });
 
-      const testService = this.getOrAddService(accessory, this.Service.Switch, 'Test', 'zone-test');
+      const testService = this.getOrAddService(accessory, this.Service.Switch, label('Test'), 'zone-test');
       testService.getCharacteristic(this.Characteristic.On)
         .onGet(() => false)
         .onSet(async (value) => {
@@ -506,7 +506,7 @@ class HueMotionRestorePlatform {
           }
         });
 
-      const restoreService = this.getOrAddService(accessory, this.Service.Switch, 'Restore Now', 'zone-restore-now');
+      const restoreService = this.getOrAddService(accessory, this.Service.Switch, label('Restore Now'), 'zone-restore-now');
       restoreService.getCharacteristic(this.Characteristic.On)
         .onGet(() => false)
         .onSet(async (value) => {
@@ -525,6 +525,19 @@ class HueMotionRestorePlatform {
 
     // Remove pre-v0.7.1 per-zone service labels no longer used by the chosen profile.
     this.api.updatePlatformAccessories([accessory]);
+  }
+
+  bindMomentarySwitch(service, name, dispatch) {
+    const pulse = createMomentaryPulse();
+    service.getCharacteristic(this.Characteristic.On)
+      .onGet(() => pulse.active)
+      .onSet(async value => {
+        const accepted = await pulse.write(value, dispatch,
+          () => service.updateCharacteristic(this.Characteristic.On, false));
+        if (value && !accepted && this.config.debug) {
+          this.log.info('Suppressed duplicate ON write for ' + name);
+        }
+      });
   }
 
   removeServiceBySubtype(accessory, ServiceType, subtype) {
