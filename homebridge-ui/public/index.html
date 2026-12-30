@@ -137,11 +137,12 @@
         <div class="col-md-4">
           <label class="form-label" for="homekitProfile">Apple Home Exposure</label>
           <select class="form-select config-field" id="homekitProfile" data-key="homekitProfile" data-default-value="standard">
-            <option value="minimal">Minimal</option>
+            <option value="compact">Compact — Triggers only</option>
+            <option value="minimal">Minimal — Trigger, Enabled, Pause</option>
             <option value="standard">Standard — Recommended</option>
             <option value="advanced">Advanced</option>
           </select>
-          <div class="form-text">Standard shows Enabled, Night Only, Pause, Motion Trigger, and Override Active for each zone.</div>
+          <div class="form-text">Compact keeps source and direct zone triggers only. Other zone controls are removed from Apple Home after restart; automations using those controls may need to be recreated. Standard preserves the existing control set.</div>
         </div>
         <div class="col-md-4">
           <label class="form-label" for="pauseDurationMinutes">Pause Duration (minutes)</label>
