@@ -33,3 +33,17 @@
 .hmr-service-override { margin-left: 1.5rem; padding: .45rem .55rem; border: 1px dashed var(--bs-border-color); border-radius: .4rem; }
 .hmr-device-inspector { margin: 0 .8rem .75rem; padding: .45rem .55rem; border: 1px dashed var(--bs-border-color); border-radius: .4rem; }
 .hmr-device-inspector .inspector-content { white-space: pre-wrap; word-break: break-all; font-family: var(--bs-font-monospace); }
+
+/* Compact configuration navigation; inherit host foreground for both themes. */
+.hmr-shell .text-muted, .hmr-shell .form-text, .hmr-shell .form-control-plaintext { color: inherit !important; opacity: .78; }
+.hmr-shell [hidden] { display: none !important; }
+.hmr-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+.hmr-tabs .btn { flex: 1 1 auto; white-space: nowrap; }
+.hmr-zone-head .btn { white-space: nowrap; align-self: center; }
+.hmr-zone-head .hmr-drag-buttons { display: flex; flex-wrap: wrap; gap: .25rem; }
+.hmr-zone-summary { font-size: .8rem; opacity: .8; }
+.hmr-zone > .hmr-confirm { margin: .75rem; }
+.hmr-confirm { white-space: normal; overflow-wrap: anywhere; }
+.hmr-shell .hmr-fixture-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.hmr-shell .hmr-zone-body { border-top: 1px solid var(--bs-border-color, #888); }
+.hmr-shell .hmr-light-meta { opacity: .85; }
