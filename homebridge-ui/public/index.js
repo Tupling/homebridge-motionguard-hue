@@ -162,6 +162,13 @@
       do {
         const revision = configRevision;
         const snapshot = clone(config);
+        // Materialize the displayed defaults when the Homebridge UI owns settings.
+        if (['compact', 'minimal'].includes(snapshot.homekitProfile)) {
+          for (const [key, value] of Object.entries({ brightness: 100, colorTemperature: 200, delaySeconds: 90,
+            nightOnly: false, protectManualChanges: true, securityMode: 'normal', pauseDurationMinutes: 60 })) {
+            if (snapshot[key] === undefined) snapshot[key] = value;
+          }
+        }
         await window.homebridge.updatePluginConfig([snapshot]);
         if (credentialReview || revision !== configRevision) {
           if (credentialReview) break;
@@ -1211,6 +1218,14 @@
           detail.textContent = line;
           row.appendChild(detail);
         }
+        host.appendChild(row);
+      }
+      for (const effective of data.effectiveSettings?.zones || []) {
+        const row = document.createElement('div');
+        row.className = 'small border rounded p-2 mb-2';
+        row.textContent = ((config?.zones || []).find(z => z.id === effective.zoneId)?.name || effective.zoneId) +
+          ' · Effective runtime: ' + (effective.enabled ? 'enabled' : 'disabled') +
+          ' · Night Only ' + (effective.nightOnly ? 'ON' : 'OFF') + (effective.paused ? ' · paused' : '');
         host.appendChild(row);
       }
       for (const zone of data.zones || []) {
