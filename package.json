@@ -1,6 +1,6 @@
 {
   "name": "homebridge-hue-motion-restore",
-  "version": "0.9.0-alpha.11",
+  "version": "0.9.0-alpha.11.1",
   "description": "MotionGuard for Hue: low-latency Homebridge motion lighting with live Hue state caching, parallel writes, clean Apple Home controls, and exact state restore.",
   "main": "index.js",
   "license": "MIT",
@@ -18,7 +18,7 @@
     "homebridge": ">=2.0.0 <3.0.0"
   },
   "scripts": {
-    "check": "node --check index.js && node --check lib/hue-client.js && node --check lib/sun.js && node --check lib/zones.js && node --check scripts/link-hue.js && node --check homebridge-ui/public/index.js && node --check homebridge-ui/server.js && node --check lib/triggers.js && node --check lib/accessory-discovery.js && node --check lib/ring-provider.js && node --check scripts/ring-enroll.js",
+    "check": "node --check index.js && node --check lib/hue-client.js && node --check lib/sun.js && node --check lib/zones.js && node --check lib/settings.js && node --check scripts/link-hue.js && node --check homebridge-ui/public/index.js && node --check homebridge-ui/server.js && node --check lib/triggers.js && node --check lib/accessory-discovery.js && node --check lib/ring-provider.js && node --check scripts/ring-enroll.js",
     "hue-link": "node scripts/link-hue.js",
     "test": "node --test test/*.test.js",
     "security-check": "npm audit --omit=dev"
