@@ -1,6 +1,6 @@
 'use strict';
 
-const { readRingInventory } = require('../lib/ring-provider');
+const { readRingInventory, readRingDiagnostics } = require('../lib/ring-provider');
 const { discoverSources } = require('../lib/accessory-discovery');
 const { HueClient } = require('../lib/hue-client');
 
@@ -63,6 +63,7 @@ function publicFixture(fixture) {
       super();
       this.onRequest('/discover-lights', this.discoverLights.bind(this));
       this.onRequest('/bridge-health', this.bridgeHealth.bind(this));
+      this.onRequest('/ring-diagnostics', async () => readRingDiagnostics(this.homebridgeStoragePath));
       this.onRequest('/discover-sources', async payload => {
         try {
           const cached = await discoverSources(this.homebridgeStoragePath);
