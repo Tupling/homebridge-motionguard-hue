@@ -116,7 +116,7 @@
       <div class="border rounded p-3 mb-3">
         <strong>Direct Ring diagnostics</strong>
         <button id="refreshRingDiagnostics" type="button" class="btn btn-outline-primary btn-sm ms-2">Refresh diagnostics</button>
-        <div id="ringDiagnostics" class="small mt-2" role="status">Read the latest runtime snapshot. Counters reset when the child bridge restarts.</div>
+        <div id="ringDiagnostics" class="small mt-2" role="status">Read the latest runtime snapshot. Refreshes every 10 seconds while Sources is visible. Counters reset when the child bridge restarts. Applied/restored means Hue API writes succeeded, not physical verification.</div>
       </div>
       <div id="triggerRoutes"></div>
     </div>
