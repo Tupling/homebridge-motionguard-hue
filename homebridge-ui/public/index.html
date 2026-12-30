@@ -11,10 +11,16 @@
   </div>
 
   <div class="border rounded p-3 mb-3">
-    <button id="saveMotionGuardConfig" class="btn btn-primary btn-sm" type="button" disabled>Save MotionGuard Configuration</button>
-    <div id="configSyncStatus" class="small mt-2" role="status">Changes must be saved before closing settings.</div>
+    <button id="saveMotionGuardConfig" class="btn btn-primary btn-sm" type="button" disabled>Save now / Retry</button>
+    <div id="configSyncStatus" class="small mt-2" role="status">Changes are saved automatically. Keep settings open until saving completes.</div>
   </div>
 
+  <nav class="hmr-tabs mb-3" aria-label="MotionGuard configuration">
+    <button type="button" data-tab="zones" class="btn btn-outline-primary active" aria-pressed="true">Zones</button>
+    <button type="button" data-tab="sources" class="btn btn-outline-primary" aria-pressed="false">Sources</button>
+    <button type="button" data-tab="bridge" class="btn btn-outline-primary" aria-pressed="false">Hue Bridge</button>
+    <button type="button" data-tab="settings" class="btn btn-outline-primary" aria-pressed="false">Settings</button>
+  </nav>
   <div id="legacyBanner" class="alert alert-info d-none">
     <div class="fw-semibold">Legacy Hue Motion Restore configuration detected</div>
     <div class="small mt-1">Convert it into a managed zone without breaking the existing Ring Motion Pulse automation.</div>
@@ -24,7 +30,7 @@
     </div>
   </div>
 
-  <div class="card mb-3">
+  <div class="card mb-3 hmr-panel" data-panel="bridge">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
       <div>
         <div class="fw-semibold">Hue Bridge</div>
@@ -73,7 +79,7 @@
     </div>
   </div>
 
-  <div class="card mb-3">
+  <div class="card mb-3 hmr-panel" data-panel="zones">
     <div class="card-header d-flex justify-content-between align-items-center gap-2">
       <div>
         <div class="fw-semibold">Motion Lighting Zones</div>
@@ -88,7 +94,7 @@
     </div>
   </div>
 
-  <div class="card mb-3">
+  <div class="card mb-3 hmr-panel" data-panel="sources">
     <div class="card-header d-flex justify-content-between align-items-center">
       <div><strong>Motion Sources &amp; Trigger Routes</strong>
         <div class="small text-muted">Create a source switch, then assign one or more lighting zones.</div>
@@ -108,7 +114,7 @@
     </div>
   </div>
 
-  <div class="card mb-3">
+  <div class="card mb-3 hmr-panel" data-panel="settings">
     <div class="card-header">
       <div class="fw-semibold">MotionGuard Settings</div>
       <div class="small text-muted">Configure behavior here; Apple Home stays focused on day-to-day controls.</div>
@@ -177,7 +183,6 @@
           </div>
         </div>
         <div class="col-12"><hr><div class="fw-semibold mb-2">Low-Latency Triggering</div></div>
-        </div>
         <div class="col-md-6">
           <div class="form-check form-switch">
             <input class="form-check-input config-field" id="performanceLogging" data-key="performanceLogging" data-boolean="true" data-default-boolean="true" type="checkbox">
@@ -195,7 +200,7 @@
   </div>
 
   <div class="alert alert-secondary small mb-0">
-    Click Homebridge's <strong>Save</strong> button after editing and restart the child bridge when prompted. Disabled zones may have zero lights and remain staged for future hardware. Existing Motion Trigger identities are preserved; the selected Apple Home Exposure profile controls which additional services appear inside each MotionGuard zone accessory.
+    Changes autosave after editing. Wait for confirmation before closing; restart the child bridge to apply runtime changes. Disabled zones may have zero lights and remain staged for future hardware. Existing Motion Trigger identities are preserved; the selected Apple Home Exposure profile controls which additional services appear inside each MotionGuard zone accessory.
   </div>
 </div>
 
