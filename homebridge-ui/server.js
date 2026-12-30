@@ -1,5 +1,6 @@
 'use strict';
 
+const { readRingInventory } = require('../lib/ring-provider');
 const { discoverSources } = require('../lib/accessory-discovery');
 const { HueClient } = require('../lib/hue-client');
 
@@ -64,7 +65,9 @@ function publicFixture(fixture) {
       this.onRequest('/bridge-health', this.bridgeHealth.bind(this));
       this.onRequest('/discover-sources', async payload => {
         try {
-          const result = await discoverSources(this.homebridgeStoragePath);
+          const cached = await discoverSources(this.homebridgeStoragePath);
+          const ring = payload?.ringProviderEnabled === true ? readRingInventory(this.homebridgeStoragePath) : { devices: [] };
+          const result = { ...cached, devices: [...(cached.devices || []), ...ring.devices] };
           if (!payload?.bridgeHost || !payload?.hueApplicationKey || !payload?.bridgeId || !payload?.certificateFingerprint) return result;
           const client = buildClient(payload);
           try {
