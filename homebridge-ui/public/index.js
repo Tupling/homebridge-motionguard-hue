@@ -1177,11 +1177,12 @@
       status.textContent = 'Accessory discovery failed: ' + String(error?.message || error).slice(0, 250) + '. Manual sources remain supported.';
     } finally { button.disabled = false; updateSourcePicker(); }
   });
-  $('#refreshRingDiagnostics').addEventListener('click', async () => {
+  async function refreshRingDiagnostics() {
     const button = $('#refreshRingDiagnostics');
     const host = $('#ringDiagnostics');
+    if (button.disabled) return;
     button.disabled = true;
-    host.textContent = 'Loading diagnostics…';
+    if (!host.children.length) host.textContent = 'Loading diagnostics…';
     try {
       const data = await window.homebridge.request('/ring-diagnostics', {});
       host.replaceChildren();
@@ -1200,6 +1201,7 @@
           'Subscription: ' + camera.subscription,
           'Received: ' + camera.received + ' · Motion: ' + camera.accepted + ' · Filtered: ' + camera.filtered,
           'Routed events: ' + camera.routed + ' · No dispatch: ' + camera.noDispatch + ' · Route errors: ' + camera.routeErrors,
+          'Zone outcomes: ' + (Object.entries(camera.outcomes || {}).map(([k,v]) => k + ': ' + v).join(' · ') || 'None'),
           'Last category: ' + (camera.lastCategory || 'None'),
           'Last notification: ' + (formatCheckedAt(camera.lastNotificationAt) || 'None'),
           'Last motion: ' + (formatCheckedAt(camera.lastMotionAt) || 'None'),
@@ -1211,10 +1213,33 @@
         }
         host.appendChild(row);
       }
+      for (const zone of data.zones || []) {
+        const row = document.createElement('div');
+        row.className = 'border rounded p-2 mb-2';
+        const title = document.createElement('strong');
+        title.textContent = (config?.zones || []).find(z => z.id === zone.zoneId)?.name || zone.zoneId;
+        row.appendChild(title);
+        for (const line of [
+          'Motion outcomes: ' + (Object.entries(zone.motion || {}).map(([k,v]) => k + ': ' + v).join(' · ') || 'None'),
+          'Restore outcomes: ' + (Object.entries(zone.restore || {}).map(([k,v]) => k + ': ' + v).join(' · ') || 'None'),
+          'Last motion outcome: ' + (zone.lastMotion?.status || 'None'),
+          'Last restore outcome: ' + (zone.lastRestore?.status || 'None'),
+        ]) {
+          const detail = document.createElement('div');
+          detail.textContent = line;
+          row.appendChild(detail);
+        }
+        host.appendChild(row);
+      }
     } catch {
       host.textContent = 'Unable to read Ring runtime diagnostics.';
     } finally { button.disabled = false; }
-  });
+  }
+  $('#refreshRingDiagnostics').addEventListener('click', refreshRingDiagnostics);
+  setInterval(() => {
+    if (initialized && config?.ringProviderEnabled === true && !document.hidden &&
+        !$('[data-panel="sources"]').hidden) refreshRingDiagnostics();
+  }, 10000);
   $('#addDiscoveredSource').addEventListener('click', () => {
     const device = discoveredSources.find(d => d.id === $('#sourcePicker').value);
     if (!device || !(config?.zones || []).length) return;
