@@ -198,9 +198,11 @@ class HueMotionRestorePlatform {
       this.ringProvider = new RingProvider(this.api.user.storagePath(), async id => {
         const results = await this.sourceRouter.receiveRingMotion(id);
         results.forEach(report);
+        const all = results.flat();
+        return { dispatched: all.filter(r => r.dispatched).length, failed: all.filter(r => !r.dispatched).length };
       }, this.log);
       this.ringProvider.start().catch(() => {
-        this.ringProvider.stop();
+        this.ringProvider.stop('startup-failed');
         this.log.error('Direct Ring provider startup failed. Check enrollment and pinned client installation; HomeKit and Hue providers remain available.');
       });
     }
