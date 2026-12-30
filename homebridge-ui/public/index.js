@@ -121,17 +121,70 @@
     zones.forEach((zone, index) => { zone.primary = index === primaryIndex; });
   }
 
-  function scheduleSync() {
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(syncConfig, 180);
+  let syncQueue = Promise.resolve();
+  let configRevision = 0;
+  let savingConfig = false;
+
+  function setSyncStatus(message) {
+    const status = $('#configSyncStatus');
+    if (status) status.textContent = message;
   }
 
-  async function syncConfig() {
-    try {
-      await window.homebridge.updatePluginConfig([config]);
-      window.homebridge.enableSaveButton();
-    } catch (error) {
+  function scheduleSync() {
+    configRevision++;
+    window.homebridge.disableSaveButton?.();
+    setSyncStatus('Changes pending synchronization…');
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => { syncConfig(); }, 180);
+  }
+
+  function syncConfig() {
+    clearTimeout(syncTimer);
+    const revision = configRevision;
+    const snapshot = clone(config);
+    window.homebridge.disableSaveButton?.();
+    syncQueue = syncQueue.catch(() => {}).then(async () => {
+      await window.homebridge.updatePluginConfig([snapshot]);
+      if (revision === configRevision && !savingConfig) {
+        setSyncStatus('Configuration synchronized. Click Save MotionGuard Configuration or Homebridge Save to persist.');
+        window.homebridge.enableSaveButton?.();
+      }
+    });
+    return syncQueue.catch(error => {
+      if (revision === configRevision) setSyncStatus('Synchronization failed. Retry saving.');
       window.homebridge.toast.error(error.message || String(error), 'Could not update configuration');
+      return false;
+    }).then(result => result !== false);
+  }
+
+  async function saveMotionGuardConfig() {
+    if (!config || savingConfig) return;
+    savingConfig = true;
+    const button = $('#saveMotionGuardConfig');
+    button.disabled = true;
+    window.homebridge.disableSaveButton?.();
+    window.homebridge.showSpinner?.();
+    let savedRevision = -1;
+    try {
+      let revision;
+      do {
+        revision = configRevision;
+        if (!await syncConfig()) throw new Error('Configuration synchronization failed.');
+      } while (revision !== configRevision);
+      await window.homebridge.savePluginConfig();
+      savedRevision = revision;
+      if (revision === configRevision) setSyncStatus('Configuration saved to disk. Restart Homebridge to apply changes.');
+      else setSyncStatus('Saved earlier changes. New changes still need saving.');
+      window.homebridge.toast.success('MotionGuard configuration saved.', 'MotionGuard for Hue');
+    } catch (error) {
+      setSyncStatus('Save failed. Retry saving before closing settings.');
+      window.homebridge.toast.error(error.message || String(error), 'Could not save configuration');
+    } finally {
+      savingConfig = false;
+      button.disabled = false;
+      window.homebridge.hideSpinner?.();
+      if (savedRevision === configRevision) window.homebridge.enableSaveButton?.();
+      else if (savedRevision >= 0) await syncConfig();
     }
   }
 
@@ -889,6 +942,7 @@
       renderBridgeHealth();
       renderZones();
       renderLegacyBanner();
+      $('#saveMotionGuardConfig').disabled = false;
       window.homebridge.enableSaveButton();
     } catch (error) {
       window.homebridge.toast.error(error.message || String(error), 'MotionGuard for Hue UI failed to load');
@@ -916,6 +970,8 @@
     field.type = show ? 'text' : 'password';
     $('#toggleKey').textContent = show ? 'Hide' : 'Show';
   });
+
+  $('#saveMotionGuardConfig').addEventListener('click', saveMotionGuardConfig);
 
   $('#discoverLights').addEventListener('click', () => discoverHueLights({ quiet: false }));
 
