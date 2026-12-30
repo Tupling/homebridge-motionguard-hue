@@ -4,6 +4,7 @@
   let config = null;
   let syncTimer = null;
   let initialized = false;
+  let discoveredSources = [];
   let discoveredLights = [];
   let discoveredFixtures = [];
   let bridgeHealth = {
@@ -779,6 +780,12 @@
       name.addEventListener('input', () => { trigger.name = name.value; scheduleSync(); });
       label.appendChild(name);
       card.appendChild(label);
+      if (trigger.device) {
+        const info = document.createElement('p');
+        info.className = 'small text-muted';
+        info.textContent = [trigger.device.name, trigger.device.serviceName, trigger.device.plugin, trigger.device.bridge, trigger.device.event, 'Apple Home automation required'].filter(Boolean).join(' · ');
+        card.appendChild(info);
+      }
       const checkbox = (caption, checked, change) => {
         const row = document.createElement('label');
         row.className = 'd-block mb-1';
@@ -831,6 +838,7 @@
       host.appendChild(card);
     }
     $('#addTrigger').disabled = !zones.length;
+    updateSourcePicker();
   }
 
   function renderZones() {
@@ -887,6 +895,49 @@
   });
 
   $('#discoverLights').addEventListener('click', () => discoverHueLights({ quiet: false }));
+
+  function updateSourcePicker() {
+    const picker = $('#sourcePicker');
+    if (!picker) return;
+    const previous = picker.value;
+    picker.replaceChildren(new Option('Select a discovered service', ''));
+    const used = new Set((config?.triggers || []).map(t => t.device?.id));
+    for (const device of discoveredSources) {
+      const option = new Option([device.name, device.serviceName, device.event, device.plugin, device.bridge].filter(Boolean).join(' · '), device.id);
+      option.disabled = used.has(device.id);
+      picker.add(option);
+    }
+    if ([...picker.options].some(o => o.value === previous && !o.disabled)) picker.value = previous;
+    picker.disabled = !discoveredSources.length;
+    $('#addDiscoveredSource').disabled = !picker.value || !(config?.zones || []).length;
+  }
+  $('#sourcePicker').addEventListener('change', () => {
+    $('#addDiscoveredSource').disabled = !$('#sourcePicker').value || !(config?.zones || []).length;
+  });
+  $('#discoverSources').addEventListener('click', async () => {
+    const button = $('#discoverSources');
+    const status = $('#sourceDiscoveryStatus');
+    button.disabled = true;
+    status.textContent = 'Reading local cached accessories…';
+    try {
+      const result = await window.homebridge.request('/discover-sources');
+      discoveredSources = result.devices || [];
+      status.textContent = discoveredSources.length + ' cached source services found. ' +
+        (result.skipped ? result.skipped + ' cache file(s) unreadable. ' : '') +
+        'Inventory only; availability and event delivery are not verified.';
+    } catch {
+      discoveredSources = [];
+      status.textContent = 'Accessory discovery unavailable. Manual sources remain supported.';
+    } finally { button.disabled = false; updateSourcePicker(); }
+  });
+  $('#addDiscoveredSource').addEventListener('click', () => {
+    const device = discoveredSources.find(d => d.id === $('#sourcePicker').value);
+    if (!device || !(config?.zones || []).length) return;
+    if (!Array.isArray(config.triggers)) config.triggers = [];
+    if (config.triggers.some(t => t.device?.id === device.id)) return;
+    config.triggers.push({ id: makeZoneId().replace(/^zone-/, 'source-'), name: device.name + ' - ' + device.event, provider: 'homekit', enabled: true, zoneIds: [], device });
+    renderTriggers(); scheduleSync();
+  });
 
   $('#addTrigger').addEventListener('click', () => {
     if (!Array.isArray(config.triggers)) config.triggers = [];
