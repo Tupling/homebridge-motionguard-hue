@@ -7,7 +7,7 @@
         <div class="text-muted small">Device-aware motion lighting with exact-state restore</div>
       </div>
     </div>
-    <span class="badge text-bg-secondary" id="versionBadge">v0.7.1</span>
+    <span class="badge text-bg-secondary" id="versionBadge">Loading…</span>
   </div>
 
   <div class="border rounded p-3 mb-3">
@@ -30,7 +30,7 @@
     </div>
   </div>
 
-  <div class="card mb-3 hmr-panel" data-panel="bridge">
+  <div class="card mb-3 hmr-panel" data-panel="bridge" hidden>
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
       <div>
         <div class="fw-semibold">Hue Bridge</div>
@@ -65,7 +65,7 @@
         </div>
         <div class="col-md-6">
           <label class="form-label" for="certificateFingerprint">Pinned TLS SHA-256</label>
-          <input class="form-control config-field font-monospace" id="certificateFingerprint" data-key="certificateFingerprint" type="text">
+          <input class="form-control config-field font-monospace" id="certificateFingerprint" data-key="certificateFingerprint" type="text" autocomplete="off">
         </div>
         <div class="col-12">
           <label class="form-label" for="hueApplicationKey">Hue Application Key</label>
@@ -94,7 +94,7 @@
     </div>
   </div>
 
-  <div class="card mb-3 hmr-panel" data-panel="sources">
+  <div class="card mb-3 hmr-panel" data-panel="sources" hidden>
     <div class="card-header d-flex justify-content-between align-items-center">
       <div><strong>Motion Sources &amp; Trigger Routes</strong>
         <div class="small text-muted">Create a source switch, then assign one or more lighting zones.</div>
@@ -114,7 +114,7 @@
     </div>
   </div>
 
-  <div class="card mb-3 hmr-panel" data-panel="settings">
+  <div class="card mb-3 hmr-panel" data-panel="settings" hidden>
     <div class="card-header">
       <div class="fw-semibold">MotionGuard Settings</div>
       <div class="small text-muted">Configure behavior here; Apple Home stays focused on day-to-day controls.</div>
