@@ -521,7 +521,7 @@
     const settings = serviceSettings(zone, light.id);
     const details = document.createElement('details');
     details.className = 'hmr-service-override mt-2';
-    details.open = Object.keys(settings).length > 0;
+    details.open = false;
     details.innerHTML = `
       <summary class="small fw-semibold">Individual motion override</summary>
       <div class="small text-muted mt-1 mb-2">Leave blank to inherit the zone setting. This lets each light service of a multi-zone fixture use a different motion state.</div>
@@ -631,19 +631,148 @@
     return card;
   }
 
+  const inventoryOpen = new Set();
+  const inventoryQueries = new Map();
+
   function renderLights(zone, container) {
-    container.innerHTML = '';
+    container.replaceChildren();
     ensureLightSettings(zone);
 
     if (discoveredLights.length) {
-      const picker = document.createElement('div');
-      picker.className = 'hmr-fixture-grid';
-      const fixtures = discoveredFixtures.length
-        ? discoveredFixtures
-        : discoveredLights.map((light) => ({ id: light.ownerId || light.id, name: light.name || light.id, product: {}, lightServices: [light] }));
-      fixtures.forEach((fixture) => picker.appendChild(renderFixture(zone, fixture)));
-      container.appendChild(picker);
-
+      const fixtures = discoveredFixtures.length ? discoveredFixtures :
+        discoveredLights.map(light => ({ id: light.ownerId || light.id, name: light.name || light.id, product: {}, lightServices: [light] }));
+      const assigned = discoveredLights.filter(light => zoneHasLight(zone, light));
+      const heading = document.createElement('div');
+      heading.className = 'hmr-assigned-heading';
+      const title = document.createElement('strong');
+      title.textContent = 'Assigned lights (' + assigned.length + ')';
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'btn btn-outline-primary btn-sm';
+      add.textContent = inventoryOpen.has(zone.id) ? 'Close inventory' : '+ Add lights';
+      heading.append(title, add);
+      container.appendChild(heading);
+      const list = document.createElement('div');
+      list.className = 'hmr-assigned-list';
+      if (!assigned.length) {
+        const empty = document.createElement('p');
+        empty.className = 'small text-muted mb-2';
+        empty.textContent = 'No discovered lights assigned. Add lights to build this zone.';
+        list.appendChild(empty);
+      }
+      function refresh() {
+        renderLights(zone, container);
+        const summary = container.closest('.hmr-zone')?.querySelector('.hmr-zone-summary');
+        if (summary) summary.textContent = (zone.lights || []).filter(Boolean).length + ' light service(s)';
+        window.homebridge.fixScrollHeight?.();
+      }
+      function changeLight(light, selected) {
+        setZoneLightSelected(zone, light, selected);
+        scheduleSync();
+        refresh();
+      }
+      for (const light of assigned) {
+        const fixture = fixtures.find(f => (f.lightServices || []).some(service => service.id === light.id));
+        const row = document.createElement('div');
+        row.className = 'hmr-assigned-row';
+        const head = document.createElement('div');
+        head.className = 'hmr-assigned-main';
+        const info = document.createElement('div');
+        info.className = 'hmr-device-label';
+        const name = document.createElement('strong');
+        name.textContent = light.serviceName || light.name || fixture?.name || 'Hue light';
+        const type = document.createElement('small');
+        type.textContent = [fixture?.name !== name.textContent ? fixture?.name : '', fixture?.product?.productName || fixture?.archetype].filter(Boolean).join(' · ');
+        info.append(name, type);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn btn-outline-danger btn-sm';
+        remove.textContent = 'Remove';
+        remove.addEventListener('click', () => changeLight(light, false));
+        head.append(info, remove);
+        row.appendChild(head);
+        renderServiceOverride(zone, light, row);
+        const technical = document.createElement('details');
+        technical.className = 'hmr-technical';
+        const label = document.createElement('summary');
+        label.textContent = 'Device details';
+        const data = document.createElement('div');
+        data.textContent = [fixture?.product?.modelId, ...featureLabels(light), light.id].filter(Boolean).join(' · ');
+        technical.append(label, data);
+        row.appendChild(technical);
+        list.appendChild(row);
+      }
+      container.appendChild(list);
+      add.addEventListener('click', () => {
+        if (inventoryOpen.has(zone.id)) inventoryOpen.delete(zone.id);
+        else inventoryOpen.add(zone.id);
+        refresh();
+      });
+      if (inventoryOpen.has(zone.id)) {
+        const panel = document.createElement('div');
+        panel.className = 'hmr-inventory';
+        const search = document.createElement('input');
+        search.type = 'search';
+        search.className = 'form-control form-control-sm mb-2';
+        search.placeholder = 'Search lights by name or model';
+        search.setAttribute('aria-label', 'Search available lights');
+        search.value = inventoryQueries.get(zone.id) || '';
+        const results = document.createElement('div');
+        results.className = 'hmr-inventory-results';
+        const count = document.createElement('div');
+        count.className = 'small text-muted mb-2';
+        function filterInventory() {
+          const query = search.value.trim().toLowerCase();
+          inventoryQueries.set(zone.id, search.value);
+          results.replaceChildren();
+          let visible = 0;
+          for (const fixture of fixtures) {
+            const services = (fixture.lightServices || []).filter(light => !zoneHasLight(zone, light));
+            const matching = services.filter(light => [fixture.name, fixture.product?.productName, fixture.product?.modelId, light.name, light.serviceName].filter(Boolean).join(' ').toLowerCase().includes(query));
+            if (!matching.length) continue;
+            visible += matching.length;
+            const group = document.createElement('div');
+            group.className = 'hmr-inventory-group';
+            const title = document.createElement('div');
+            title.className = 'hmr-inventory-row';
+            const name = document.createElement('strong');
+            name.textContent = fixture.name || 'Hue fixture';
+            title.appendChild(name);
+            if ((fixture.lightServices || []).length > 1) {
+              const all = document.createElement('button');
+              all.type = 'button';
+              all.className = 'btn btn-outline-primary btn-sm';
+              all.textContent = 'Add entire fixture';
+              all.addEventListener('click', () => {
+                services.forEach(light => setZoneLightSelected(zone, light, true));
+                scheduleSync(); refresh();
+              });
+              title.appendChild(all);
+            }
+            group.appendChild(title);
+            for (const light of matching) {
+              const row = document.createElement('div');
+              row.className = 'hmr-inventory-row';
+              const label = document.createElement('span');
+              label.textContent = [light.serviceName || light.name || 'Light service', fixture.product?.productName].filter(Boolean).join(' · ');
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'btn btn-outline-primary btn-sm';
+              button.textContent = 'Add';
+              button.addEventListener('click', () => changeLight(light, true));
+              row.append(label, button);
+              group.appendChild(row);
+            }
+            results.appendChild(group);
+          }
+          count.textContent = visible + ' available light service(s)';
+          if (!visible) results.textContent = 'No matching unassigned lights.';
+        }
+        search.addEventListener('input', filterInventory);
+        panel.append(search, count, results);
+        container.appendChild(panel);
+        filterInventory();
+      }
       const unresolved = unresolvedEntries(zone);
       const details = document.createElement('details');
       details.className = 'hmr-manual-details';
@@ -695,8 +824,8 @@
         <div class="d-flex align-items-center gap-2 flex-wrap">
           <strong class="zone-title"></strong>
           <span class="badge zone-state"></span>
-          <span class="badge text-bg-info legacy-badge d-none">Existing Pulse</span>
-          <span class="badge text-bg-secondary primary-badge d-none">Default Test Zone</span>
+          <span class="badge text-bg-info legacy-badge d-none">Legacy trigger</span>
+          <span class="badge text-bg-secondary primary-badge d-none">Primary</span>
         </div>
         <div class="d-flex gap-1 hmr-drag-buttons">
           <button class="btn btn-outline-secondary btn-sm move-up" type="button" title="Move up">↑</button>
@@ -730,14 +859,14 @@
           <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
             <div>
               <div class="fw-semibold">Hue Lights</div>
-              <div class="small text-muted">${discoveredLights.length ? 'Select entire fixtures or individual light services. Multi-zone fixtures are grouped automatically. Stable v2 service UUIDs are saved.' : 'Discover the bridge to pick fixtures/light services, or use manual identifiers.'}</div>
+              <div class="small text-muted">${discoveredLights.length ? 'Manage assigned lights or search the available inventory.' : 'Discover the bridge to pick fixtures/light services, or use manual identifiers.'}</div>
             </div>
             ${discoveredLights.length ? `<span class="badge text-bg-secondary">${discoveredFixtures.length || discoveredLights.length} fixture(s) · ${discoveredLights.length} service(s)</span>` : ''}
           </div>
           <div class="lights-list"></div>
         </div>
         <details>
-          <summary class="fw-semibold mb-2">Per-zone overrides</summary>
+          <summary class="fw-semibold mb-2">Motion behavior & overrides</summary>
           <div class="hmr-option-grid overrides"></div>
         </details>
       </div>
@@ -775,6 +904,8 @@
       scheduleSync();
     });
 
+    $('.move-up', el).hidden = config.zones.length < 2;
+    $('.move-down', el).hidden = config.zones.length < 2;
     $('.move-up', el).disabled = index === 0;
     $('.move-down', el).disabled = index === config.zones.length - 1;
     $('.move-up', el).addEventListener('click', () => {
