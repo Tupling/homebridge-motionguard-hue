@@ -88,10 +88,17 @@
       <div><strong>Motion Sources &amp; Trigger Routes</strong>
         <div class="small text-muted">Create a source switch, then assign one or more lighting zones.</div>
       </div>
-      <button id="addTrigger" class="btn btn-primary btn-sm" type="button">+ Add Source</button>
+      <button id="addTrigger" class="btn btn-primary btn-sm" type="button">+ Add Manual Source</button>
     </div>
     <div class="card-body">
       <p class="small text-muted">After saving and restarting, connect each camera or sensor to its MotionGuard Source switch in Apple Home once. Future zone assignments are managed here. Existing zone switches still work.</p>
+      <div class="border rounded p-3 mb-3">
+        <button id="discoverSources" type="button" class="btn btn-outline-primary btn-sm">Discover Homebridge Sources</button>
+        <div id="sourceDiscoveryStatus" class="small text-muted mt-2" role="status">Read-only cached device inventory. Apple Home automation is still required.</div>
+        <label for="sourcePicker" class="form-label mt-2">Discovered motion sources</label>
+        <select id="sourcePicker" class="form-select" disabled><option value="">Discover devices first</option></select>
+        <button id="addDiscoveredSource" type="button" class="btn btn-primary btn-sm mt-2" disabled>Add Selected Source</button>
+      </div>
       <div id="triggerRoutes"></div>
     </div>
   </div>
