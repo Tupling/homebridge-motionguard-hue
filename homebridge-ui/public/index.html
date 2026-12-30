@@ -110,6 +110,9 @@
         <select id="sourcePicker" class="form-select" disabled><option value="">Discover devices first</option></select>
         <button id="addDiscoveredSource" type="button" class="btn btn-primary btn-sm mt-2" disabled>Add Selected Source</button>
       </div>
+      <div class="alert alert-secondary small">
+        Direct Ring is experimental and requires a separate enrollment and optional client installation. Enable it in Settings, restart, then discover sources. Never reuse another plugin's token. Ring inventory alone does not verify push delivery.
+      </div>
       <div id="triggerRoutes"></div>
     </div>
   </div>
@@ -120,6 +123,11 @@
       <div class="small text-muted">Configure behavior here; Apple Home stays focused on day-to-day controls.</div>
     </div>
     <div class="card-body">
+      <div class="form-check mb-3">
+        <input class="form-check-input config-field" type="checkbox" id="ringProviderEnabled" data-key="ringProviderEnabled">
+        <label class="form-check-label" for="ringProviderEnabled">Enable experimental direct Ring provider (separate enrollment required)</label>
+        <div class="form-text">Requires restart. Existing HomeKit sources remain available.</div>
+      </div>
       <div class="row g-3">
         <div class="col-md-4">
           <label class="form-label" for="brightness">Default Motion Brightness (%)</label>
