@@ -301,7 +301,8 @@
               "type": "string",
               "enum": [
                 "homekit",
-                "hue"
+                "hue",
+                "ring"
               ],
               "default": "homekit"
             },
@@ -345,19 +346,26 @@
                 },
                 "resourceId": {
                   "type": "string",
-                  "description": "Hue v2 motion resource UUID for direct Hue sources."
+                  "description": "Hue motion resource UUID or Ring camera ID."
                 },
                 "provider": {
                   "type": "string",
                   "enum": [
                     "hue",
-                    "homekit"
+                    "homekit",
+                    "ring"
                   ]
                 }
               }
             }
           }
         }
+      },
+      "ringProviderEnabled": {
+        "title": "Experimental direct Ring provider",
+        "type": "boolean",
+        "default": false,
+        "description": "Requires separate local enrollment and optional pinned Ring client. Never reuse another plugin's token."
       }
     }
   },
