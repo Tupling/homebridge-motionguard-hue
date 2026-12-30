@@ -1,5 +1,6 @@
 'use strict';
 
+const { discoverSources } = require('../lib/accessory-discovery');
 const { HueClient } = require('../lib/hue-client');
 
 function safeMessage(error) {
@@ -61,6 +62,10 @@ function publicFixture(fixture) {
       super();
       this.onRequest('/discover-lights', this.discoverLights.bind(this));
       this.onRequest('/bridge-health', this.bridgeHealth.bind(this));
+      this.onRequest('/discover-sources', async () => {
+        try { return await discoverSources(this.homebridgeStoragePath); }
+        catch (error) { throw new RequestError(safeMessage(error)); }
+      });
       this.ready();
     }
 
