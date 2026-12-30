@@ -9,6 +9,7 @@ const {
 } = require('./lib/hue-client');
 const { normalizeTriggers, createMomentaryPulse, SourceEventRouter, hueMotionIds } = require('./lib/triggers');
 const { RingProvider } = require('./lib/ring-provider');
+const { resolveGlobal, resolveZone, reconcileZone } = require('./lib/settings');
 const { getSunTimes, isNight } = require('./lib/sun');
 const {
   effectiveLightSettings,
@@ -202,6 +203,9 @@ class HueMotionRestorePlatform {
         return { dispatched: all.filter(r => r.dispatched).length, failed: all.filter(r => !r.dispatched).length,
           outcomes: all.map(r => ({ zoneId: r.zoneId, status: r.dispatched ? (r.outcome?.status || 'unknown') : 'dispatch-error' })) };
       }, this.log);
+      this.ringProvider.effectiveSettings = () => ({ profile: this.homekitProfile(), globalNightOnly: this.settings.nightOnly,
+        zones: this.zones.map(zone => ({ zoneId: zone.id, enabled: this.zoneControls(zone).enabled,
+          nightOnly: this.zoneEffectiveSettings(zone).nightOnly, paused: this.isZonePaused(zone.id) })) });
       this.ringProvider.verbose = this.config.debug === true;
       this.ringProvider.start().catch(() => {
         this.ringProvider.stop('startup-failed');
@@ -284,7 +288,7 @@ class HueMotionRestorePlatform {
 
   get settings() {
     const current = this.settingsAccessory?.context?.motionSettings || {};
-    return { ...this.defaultSettings(), ...current };
+    return resolveGlobal(this.defaultSettings(), this.configuredGlobalSettings(), current, this.homekitProfile());
   }
 
   configuredGlobalSettings() {
@@ -349,7 +353,7 @@ class HueMotionRestorePlatform {
     if (!zone) return { enabled: false, nightOnly: false, pausedUntil: 0 };
     const accessory = this.zoneAccessories.get(zone.id);
     const current = accessory?.context?.zoneControls || {};
-    return { ...this.defaultZoneControls(zone), ...current };
+    return resolveZone(this.defaultZoneControls(zone), current, this.homekitProfile());
   }
 
   persistZoneControls(zoneId, patch) {
@@ -397,6 +401,20 @@ class HueMotionRestorePlatform {
     }
 
     this.syncConfiguredSettings();
+    for (const zone of this.zones) {
+      const accessory = this.zoneAccessories.get(zone.id);
+      if (!accessory) continue;
+      const signature = JSON.stringify({ enabled: zone.enabled !== false,
+        nightOnly: zone.nightOnly ?? null, globalNightOnly: this.settings.nightOnly,
+        globalExplicit: typeof this.config.nightOnly === 'boolean', profile: this.homekitProfile() });
+      const defaults = this.defaultZoneControls(zone);
+      accessory.context.zoneControls = reconcileZone(defaults, accessory.context.zoneControls || {},
+        accessory.context.zoneControlsConfigSignature, signature, this.homekitProfile());
+      accessory.context.zoneControlsConfigSignature = signature;
+      this.api.updatePlatformAccessories([accessory]);
+      this.log.info('Effective zone settings for "' + zone.name + '": enabled=' + this.zoneControls(zone).enabled +
+        ', nightOnly=' + this.zoneEffectiveSettings(zone).nightOnly + ', profile=' + this.homekitProfile());
+    }
     this.api.updatePlatformAccessories([this.settingsAccessory]);
 
     if (legacyAccessory && legacyAccessory.UUID !== this.settingsAccessory.UUID) {
