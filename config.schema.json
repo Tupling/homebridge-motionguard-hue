@@ -3,7 +3,7 @@
   "pluginType": "platform",
   "singular": true,
   "customUi": true,
-  "headerDisplay": "### MotionGuard for Hue v0.9.0-alpha.12 — Passive Ring Reconciliation",
+  "headerDisplay": "### MotionGuard for Hue v0.9.0-alpha.12.1 — Ring Reliability",
   "footerDisplay": "Existing zones without Motion Color Mode keep Bright White for backwards compatibility. Set Preserve Existing Color for a green-at-sunset automation. Apple Home accessories remain unchanged.",
   "x-branding": {
     "imagePath": "branding/banner.png",
