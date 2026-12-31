@@ -144,6 +144,7 @@
     renderOverview();
     renderRingConnection();
     updateSourceSummaries();
+    updateZoneSummaries();
     configRevision++;
     window.homebridge.disableSaveButton?.();
     clearTimeout(syncTimer);
@@ -836,33 +837,42 @@
     container.appendChild(add);
   }
 
+  function updateZoneSummaries() {
+    for (const card of $$('.hmr-zone[data-zone-id]')) {
+      const z = (config?.zones || []).find(zone => zone.id === card.dataset.zoneId);
+      if (!z) continue;
+      const count = (z.lights || []).filter(id => String(id).trim()).length;
+      const delay = z.delaySeconds ?? config.delaySeconds ?? 90;
+      const mode = z.colorMode === 'preserve' ? 'Preserve color' : 'Bright white';
+      $('.hmr-zone-summary', card).textContent = count + (count === 1 ? ' light service' : ' light services') + ' · ' + mode + ' · Restore delay ' + delay + 's';
+      const sources = (config.triggers || []).filter(t => (t.zoneIds || []).includes(z.id));
+      $('.hmr-zone-source-summary', card).textContent = sources.length
+        ? 'Motion: ' + sources.map(t => (t.name || 'Unnamed source') + (t.enabled === false ? ' (disabled)' : '')).join(', ')
+        : 'No assigned source route · direct zone trigger available';
+    }
+  }
+
   function renderZone(zone, index) {
     const el = document.createElement('div');
     el.className = 'hmr-zone';
     el.dataset.disabled = String(!zone.enabled);
+    el.dataset.zoneId = zone.id;
     el.innerHTML = `
-      <div class="hmr-zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="hmr-zone-head">
+        <div class="hmr-line">
           <strong class="zone-title"></strong>
           <span class="badge zone-state"></span>
-          <span class="badge text-bg-info legacy-badge d-none">Legacy trigger</span>
-          <span class="badge text-bg-secondary primary-badge d-none">Primary</span>
         </div>
-        <div class="d-flex gap-1 hmr-drag-buttons">
-          <button class="btn btn-outline-secondary btn-sm move-up" type="button" title="Move up">↑</button>
-          <button class="btn btn-outline-secondary btn-sm move-down" type="button" title="Move down">↓</button>
-          <button class="btn btn-outline-danger btn-sm delete-zone" type="button">Delete</button>
-        </div>
+        <div class="hmr-zone-summary mt-2"></div>
+        <div class="hmr-zone-source-summary small text-muted mt-1"></div>
+        <div class="hmr-zone-actions"></div>
       </div>
       <div class="hmr-zone-body">
         <div class="row g-3 mb-3">
-          <div class="col-md-7">
-            <label class="form-label">Zone Name</label>
-            <input class="form-control zone-name" type="text">
-          </div>
-          <div class="col-md-5">
-            <label class="form-label">Stable Zone ID</label>
-            <div class="form-control-plaintext font-monospace hmr-zone-id"></div>
+          <div class="col-12">
+            <label class="form-label w-100">Zone name
+              <input class="form-control zone-name mt-1" type="text">
+            </label>
           </div>
         </div>
         <div class="d-flex flex-wrap gap-4 mb-2">
@@ -870,12 +880,7 @@
             <input class="form-check-input zone-enabled" type="checkbox">
             <label class="form-check-label">Enabled</label>
           </div>
-          <div class="form-check">
-            <input class="form-check-input zone-primary" type="radio" name="primaryZone">
-            <label class="form-check-label">Primary Zone</label>
-          </div>
         </div>
-        <div class="text-muted hmr-zone-services mb-3">Apple Home accessory: MotionGuard - ${zone.name || 'Zone'} · services depend on Apple Home Exposure profile</div>
         <div class="hmr-muted-box mb-3">
           <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
             <div>
@@ -890,6 +895,19 @@
           <summary class="fw-semibold mb-2">Motion behavior & overrides</summary>
           <div class="hmr-option-grid overrides"></div>
         </details>
+        <details class="hmr-zone-advanced mt-3">
+          <summary class="fw-semibold">Advanced &amp; compatibility</summary>
+          <div class="small text-muted mt-2">These settings preserve existing Apple Home behavior. List order is not motion priority.</div>
+          <div class="form-check mt-2">
+            <label><input class="form-check-input zone-primary" type="radio" name="primaryZone"> Shared settings controller</label>
+          </div>
+          <div class="small text-muted">Used for shared controller settings, not trigger priority.</div>
+          <div class="mt-2"><span class="badge text-bg-secondary legacy-badge d-none">Preserves original Apple Home trigger</span> <span class="badge text-bg-secondary primary-badge d-none">Shared settings controller</span></div>
+          <div class="small mt-2">Stable zone ID: <span class="font-monospace hmr-zone-id"></span></div>
+          <div class="small text-muted hmr-zone-services mt-1">Apple Home services depend on the selected exposure profile.</div>
+          <div class="hmr-line mt-3"><span class="small">List order</span><div class="hmr-drag-buttons"><button class="btn btn-outline-secondary btn-sm move-up" type="button">Move up</button><button class="btn btn-outline-secondary btn-sm move-down" type="button">Move down</button></div></div>
+        </details>
+        <div class="hmr-zone-danger mt-3"><button class="btn btn-outline-danger btn-sm delete-zone" type="button">Remove zone</button></div>
       </div>
     `;
 
@@ -959,9 +977,7 @@
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'btn btn-outline-primary btn-sm hmr-zone-toggle';
-    const summary = document.createElement('span');
-    summary.className = 'hmr-zone-summary';
-    summary.textContent = (zone.lights || []).length + ' light service(s)';
+    toggle.classList.add('hmr-accent-action');
     function refreshOpen() {
       const expanded = openZones.has(zone.id);
       body.hidden = !expanded;
@@ -973,7 +989,7 @@
       refreshOpen();
       window.homebridge.fixScrollHeight?.();
     });
-    $('.hmr-zone-head', el).append(summary, toggle);
+    $('.hmr-zone-actions', el).append(toggle);
     refreshOpen();
     renderLights(zone, $('.lights-list', el));
 
@@ -1126,6 +1142,7 @@
     renderLegacyBanner();
     renderDiscoveryHint();
     renderTriggers();
+    updateZoneSummaries();
     window.homebridge.fixScrollHeight?.();
   }
 
