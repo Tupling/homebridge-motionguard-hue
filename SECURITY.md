@@ -27,3 +27,7 @@ MotionGuard v0.8.2 does not bundle a direct Ring client. The experimental v0.8.0
 ## Development preview: optional Ring provider
 
 The 0.9.0 development package declares the exact optional Ring client version through NPM. It uses a fixed package import, not executable modules from the private credential directory. Ring cloud traffic is opt-in at runtime. Separate credentials and aggregate diagnostics remain in the existing local private storage. Qualification must cover actual normal package installation and its resolved production tree, not just an isolated client install. No custom installer or automatic credential migration is included.
+
+## Beta resilience controls
+
+Ring refresh tokens are validated before rotation writes. A failed or timed-out teardown suspends recovery; a timeout is never permission to create a second session. History authentication rejection suspends observation, while terminal subscription failure remains visible. Hue event frames and private file writes are bounded at 1 MiB. These controls are regression tested with synthetic credentials and simulated failures; live cloud behavior is a separate qualification gate.

@@ -141,3 +141,78 @@ test('private storage cannot supply a Ring client dependency', () => {
     assert.equal(after.installedVersion, before.installedVersion);
   } finally { fs.rmSync(storage, { recursive: true, force: true }); }
 });
+
+
+test('hung history request suspends recovery without opening another session', async () => {
+  const p = new RingProvider('/unused', () => {}, { info() {}, warn() {} });
+  p.publishDiagnostics = () => {};
+  p.transitionTimeoutMs = 15;
+  p.historyInFlight = new Promise(() => {});
+  let connected = false;
+  p.connectSession = async () => { connected = true; };
+  await p.recover();
+  assert.equal(p.recovery.state, 'suspended');
+  assert.equal(p.recovery.failures, 1);
+  assert.equal(connected, false);
+});
+test('hung disconnect suspends recovery and shutdown does not duplicate disconnect', async () => {
+  const p = new RingProvider('/unused', () => {}, { info() {}, warn() {} });
+  p.publishDiagnostics = () => {};
+  p.transitionTimeoutMs = 15;
+  let disconnects = 0, connected = false;
+  p.api = { disconnect: () => { disconnects++; return new Promise(() => {}); } };
+  p.connectSession = async () => { connected = true; };
+  await p.recover();
+  assert.equal(p.recovery.state, 'suspended');
+  p.stop();
+  await Promise.resolve();
+  assert.equal(disconnects, 1);
+  assert.equal(connected, false);
+});
+test('terminal subscription failure after history auth rejection is visibly degraded', () => {
+  const p = new RingProvider('/unused', () => {}, { info() {}, warn() {} });
+  p.publishDiagnostics = () => {};
+  p.historySuspended = true;
+  p.scheduleRecovery('subscription-error');
+  assert.equal(p.recovery.state, 'suspended');
+  assert.equal(p.diagnostics.state, 'degraded');
+  assert.equal(p.recoveryTimer, null);
+});
+test('invalid rotated token leaves original private token intact and stops provider', async () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const { enroll } = require('../lib/ring-provider');
+  const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'motionguard-rotation-'));
+  const original = 'synthetic-original-token-for-test';
+  let rotate;
+  class Api {
+    onRefreshTokenUpdated = { subscribe(fn) { rotate = fn; return { unsubscribe() {} }; } };
+    async getCameras() { return []; }
+    async disconnect() {}
+  }
+  const p = new RingProvider(storage, () => {}, { info() {}, warn() {}, error() {} }, async () => ({ RingApi: Api, PushNotificationAction: actions }));
+  try {
+    enroll(storage, original);
+    await p.start();
+    rotate({ newRefreshToken: 'bad token' });
+    assert.equal(p.stopped, true);
+    assert.equal(fs.readFileSync(path.join(storage,'motionguard-ring','token'),'utf8'), original);
+    assert.equal(p.diagnostics.state, 'token-persistence-failed');
+  } finally { p.stop(); fs.rmSync(storage,{recursive:true,force:true}); }
+});
+test('history rate limit backs off and auth rejection suspends polling without stopping lighting', async () => {
+  const { HistoryObserver } = require('../lib/ring-history');
+  const p = new RingProvider('/unused', () => {}, { info() {}, warn() {} });
+  p.publishDiagnostics = () => {};
+  let code = 429, delay;
+  p.scheduleHistory = ms => { delay = ms; };
+  p.historyTargets = [{ resourceId: '123', observer: new HistoryObserver(), camera: { async getEvents() { throw { statusCode: code }; } } }];
+  await p.pollHistory();
+  assert.equal(p.diagnostics.historyState, 'backoff');
+  assert.ok(delay >= 300000);
+  code = 401;
+  await p.pollHistory();
+  assert.equal(p.historySuspended,true);
+  assert.equal(p.diagnostics.historyState,'auth-suspended');
+  assert.equal(p.diagnostics.nextHistoryPollAt,null);
+  assert.equal(p.stopped,false);
+});
