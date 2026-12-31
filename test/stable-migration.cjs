@@ -93,7 +93,7 @@ const credentials = {
 const multi = {
   zoneManagerVersion: 1,
   zones: [
-    { id: 'garage', name: 'Garage', lights: ['light-a', 'light-b'], primary: true, legacyTrigger: true, colorMode: 'preserve', brightness: 73 },
+    { id: 'garage', name: 'Garage', lights: ['light-a', 'light-b'], primary: true, legacyTrigger: true, brightness: 73 },
     { id: 'porch', name: 'Porch', lights: ['light-c'], delaySeconds: 120, lightSettings: { 'light-c': { brightness: 48 } } },
   ],
 };
@@ -101,6 +101,8 @@ for (const profile of ['minimal', 'standard', 'advanced']) {
   for (const [label, zoneConfig] of [['legacy single zone', { lights: ['light-a'] }], ['multi-zone', multi]]) {
     test('v0.8.3 upgrade: ' + profile + ' / ' + label, async t => {
       const config = { ...credentials, ...structuredClone(zoneConfig), homekitProfile: profile };
+      // Minimal exposes no global brightness/delay switches: test explicit configuration.
+      if (profile === 'minimal') Object.assign(config, { brightness: 67, delaySeconds: 120 });
       const original = structuredClone(config);
       const old = await start(t, stable, config);
       const zone = old.p.zones[0];
@@ -115,7 +117,9 @@ for (const profile of ['minimal', 'standard', 'advanced']) {
       for (const k of ['host', 'applicationKey', 'certificateFingerprint', 'bridgeId']) {
         assert.equal(next.p.hue[k], old.p.hue[k], 'Hue client field: ' + k);
       }
-      assert.deepEqual(next.p.zones, old.p.zones);
+      const expectedZones = old.p.zones.map(z => z.legacy ? z : { ...z, colorMode: 'white' });
+      assert.deepEqual(next.p.zones, expectedZones, 'legacy zones gain only the white color default');
+      for (const z of next.p.zones) assert.equal(next.p.zoneEffectiveSettings(z).colorMode, 'white');
       assert.equal(next.p.primaryZoneId, old.p.primaryZoneId);
       assert.equal(next.registered.length, 0, 'no replacement accessories');
       assert.equal(next.removed.length, 0, 'no retired accessories');
@@ -155,6 +159,29 @@ test('v0.8.3 active override survives upgrade and re-arms restoration', async t 
   assert.deepEqual([...restored.expectedStates], active.expectedStates);
   assert.equal(restored.restoreAt, active.restoreAt);
   assert.equal(restored.hardStopAt, active.hardStopAt);
+});
+test('minimal upgrade gives explicit configuration precedence over hidden cached controls', async t => {
+  const config = { ...credentials, lights: ['light-a'], homekitProfile: 'minimal',
+    brightness: 73, delaySeconds: 120, nightOnly: false };
+  const old = await start(t, stable, config);
+  old.p.persistSettings({ brightness: 44, delaySeconds: 60, nightOnly: true });
+  old.p.persistZoneControls('default', { nightOnly: true });
+  assert.equal(old.p.settings.brightness, 44);
+  assert.equal(old.p.settings.delaySeconds, 60);
+  const next = await start(t, candidate, config, copyCache([...old.p.cachedAccessories.values()]));
+  assert.equal(next.p.settings.brightness, 73);
+  assert.equal(next.p.settings.delaySeconds, 120);
+  assert.equal(next.p.zoneControls('default').nightOnly, false);
+});
+test('minimal upgrade without explicit settings uses documented defaults for hidden controls', async t => {
+  const config = { ...credentials, lights: ['light-a'], homekitProfile: 'minimal' };
+  const old = await start(t, stable, config);
+  old.p.persistSettings({ brightness: 67, delaySeconds: 120 });
+  assert.equal(old.p.settings.brightness, 67);
+  assert.equal(old.p.settings.delaySeconds, 120);
+  const next = await start(t, candidate, config, copyCache([...old.p.cachedAccessories.values()]));
+  assert.equal(next.p.settings.brightness, 100);
+  assert.equal(next.p.settings.delaySeconds, 90);
 });
 test('fresh configuration initializes controllers without Ring', async t => {
   const h = await start(t, candidate, { ...credentials, ...structuredClone(multi) });
