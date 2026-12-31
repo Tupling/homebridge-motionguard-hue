@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0-alpha.14.1 (development preview)
+
+- Added Overview dashboard and automatic local Ring connection status; distinguishes recent API success from attached subscriptions and stale runtime snapshots.
+- Moved detailed diagnostics to a dedicated tab and collapsed advanced diagnostics by default.
+- Added compact expandable source cards and automatic local snapshot refresh while visible. No new Ring cloud polling or lighting engine changes.
+- Existing configurations and credentials are preserved. Browser rendering and upgrade testing remain pending.
+
 ## 0.9.0-alpha.14 (development preview)
 
 - Added graphical Ring setup status and dedicated refresh-token enrollment; existing credentials cannot be overwritten.
