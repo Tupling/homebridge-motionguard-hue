@@ -10,9 +10,9 @@
     <span class="badge text-bg-secondary" id="versionBadge">Loading…</span>
   </div>
 
-  <div class="border rounded p-3 mb-3">
-    <button id="saveMotionGuardConfig" class="btn btn-primary btn-sm" type="button" disabled>Save now / Retry</button>
-    <div id="configSyncStatus" class="small mt-2" role="status">Changes are saved automatically. Keep settings open until saving completes.</div>
+  <div class="hmr-save-strip mb-3">
+    <div class="small" id="configSyncStatus" role="status">Loading settings…</div>
+    <button id="saveMotionGuardConfig" class="btn btn-outline-secondary btn-sm" type="button" disabled>Save / Retry</button>
   </div>
 
   <nav class="hmr-tabs mb-3" aria-label="MotionGuard configuration">
@@ -97,7 +97,7 @@
     <div class="card-header d-flex justify-content-between align-items-center gap-2">
       <div>
         <div class="fw-semibold">Motion Lighting Zones</div>
-        <div class="small text-muted">Add, remove, stage, rename, and assign whole Hue fixtures or individual light services. Multi-zone fixtures are grouped automatically.</div>
+        <div class="small text-muted">Assign lights and customize how each zone responds to motion.</div>
       </div>
       <button id="addZone" class="btn btn-primary btn-sm" type="button">+ Add Zone</button>
     </div>
@@ -253,7 +253,7 @@
   </div>
 
   <div class="alert alert-secondary small mb-0">
-    Changes autosave after editing. Wait for confirmation before closing; restart the child bridge to apply runtime changes. Disabled zones may have zero lights and remain staged for future hardware. Existing Motion Trigger identities are preserved; the selected Apple Home Exposure profile controls which additional services appear inside each MotionGuard zone accessory.
+    Settings autosave. Restart the child bridge after saving to apply changes.
   </div>
 </div>
 
