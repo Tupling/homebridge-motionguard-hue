@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0-alpha.14.2 (development preview)
+
+- Refined zone cards with consistent spacing, assigned light counts, configured color mode and restore delay, and source route summaries.
+- Moved ordering and shared controller compatibility controls into expanded settings; ordering does not set motion priority.
+- Moved destructive zone actions inside configuration and simplified autosave feedback and restart guidance.
+- No runtime, zone identity, or routing changes. Live UI regression testing pending.
+
 ## 0.9.0-alpha.14.1 (development preview)
 
 - Added Overview dashboard and automatic local Ring connection status; distinguishes recent API success from attached subscriptions and stale runtime snapshots.
