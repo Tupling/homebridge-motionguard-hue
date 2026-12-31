@@ -1185,6 +1185,44 @@
       status.textContent = 'Accessory discovery failed: ' + String(error?.message || error).slice(0, 250) + '. Manual sources remain supported.';
     } finally { button.disabled = false; updateSourcePicker(); }
   });
+  let ringSetupBusy = false;
+  function renderRingSetup(status) {
+    $('#ringSetupStatus').textContent = 'Optional client: ' + status.client +
+      (status.installedVersion ? ' (' + status.installedVersion + ')' : '') +
+      ' · Required: ' + status.expectedVersion + ' · Credential: ' + status.credential +
+      ' · Runtime: ' + (status.runtime || 'unknown') + ' · Cached cameras: ' + (status.inventoryCount || 0) +
+      '. Enrollment is local storage only; account authentication and push delivery require runtime validation.';
+    $('#ringEnrollment').hidden = status.credential !== 'missing' || status.client !== 'installed';
+    if ($('#ringEnrollment').hidden) $('#ringEnrollmentToken').value = '';
+  }
+  async function refreshRingSetup() {
+    if (ringSetupBusy) return;
+    ringSetupBusy = true;
+    $('#refreshRingSetup').disabled = true;
+    $('#enrollRingToken').disabled = true;
+    try { renderRingSetup(await window.homebridge.request('/ring-setup-status', {})); }
+    catch { $('#ringSetupStatus').textContent = 'Unable to inspect local Ring setup.'; }
+    finally { ringSetupBusy = false; $('#refreshRingSetup').disabled = false; $('#enrollRingToken').disabled = false; }
+  }
+  $('#refreshRingSetup').addEventListener('click', refreshRingSetup);
+  $('#enrollRingToken').addEventListener('click', async () => {
+    if (ringSetupBusy) return;
+    const input = $('#ringEnrollmentToken');
+    const token = input.value.trim();
+    input.value = '';
+    if (token.length < 20 || /\s/.test(token)) {
+      $('#ringSetupStatus').textContent = 'Enter a valid dedicated refresh token.';
+      return;
+    }
+    ringSetupBusy = true;
+    $('#enrollRingToken').disabled = true;
+    $('#refreshRingSetup').disabled = true;
+    try {
+      renderRingSetup(await window.homebridge.request('/ring-enroll', { token }));
+      $('#ringSetupStatus').textContent += ' Credential saved. Enable Direct Ring, save and restart.';
+    } catch { $('#ringSetupStatus').textContent = 'Enrollment failed. Check setup again; an existing credential is never replaced.'; }
+    finally { ringSetupBusy = false; $('#enrollRingToken').disabled = false; $('#refreshRingSetup').disabled = false; }
+  });
   async function refreshRingDiagnostics() {
     const button = $('#refreshRingDiagnostics');
     const host = $('#ringDiagnostics');
