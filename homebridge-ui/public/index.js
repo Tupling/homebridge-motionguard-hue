@@ -4,6 +4,9 @@
   let config = null;
   let syncTimer = null;
   let initialized = false;
+  let latestRing = null;
+  let latestSetup = null;
+  const openSources = new Set();
   let discoveredSources = [];
   let discoveredLights = [];
   let discoveredFixtures = [];
@@ -138,6 +141,9 @@
   }
 
   function scheduleSync(immediate = false) {
+    renderOverview();
+    renderRingConnection();
+    updateSourceSummaries();
     configRevision++;
     window.homebridge.disableSaveButton?.();
     clearTimeout(syncTimer);
@@ -202,6 +208,11 @@
       button.setAttribute('aria-pressed', String(active));
     });
     window.homebridge.fixScrollHeight?.();
+    if (config && ['overview','sources','diagnostics'].includes(name)) {
+      renderOverview();
+      refreshRingSetup();
+      refreshRingDiagnostics();
+    }
   }
 
   function setBasicFields() {
@@ -332,6 +343,7 @@
   }
 
   function renderBridgeHealth() {
+    renderOverview();
     const dot = $('#healthDot');
     const title = $('#healthTitle');
     const badge = $('#healthBadge');
@@ -1014,11 +1026,27 @@
     if (!Array.isArray(config.triggers)) config.triggers = [];
     const zones = config.zones || [];
     for (const trigger of config.triggers) {
-      const card = document.createElement('div');
-      card.className = 'border rounded p-3 mb-2';
+      const card = document.createElement('details');
+      card.className = 'hmr-tile hmr-source-card mb-2';
+      card.dataset.sourceId = trigger.id;
+      card.open = openSources.has(trigger.id);
+      const summary = document.createElement('summary');
+      summary.className = 'hmr-source-summary';
+      const title = document.createElement('div');
+      title.className = 'hmr-line';
+      const sourceName = document.createElement('strong');
+      sourceName.className = 'hmr-source-name';
+      const badge = document.createElement('span');
+      badge.className = 'badge hmr-source-badge text-bg-secondary';
+      title.append(sourceName, badge);
+      const caption = document.createElement('div');
+      caption.className = 'small text-muted hmr-source-caption';
+      summary.append(title, caption);
+      card.appendChild(summary);
+      card.addEventListener('toggle', () => { if (card.open) openSources.add(trigger.id); else openSources.delete(trigger.id); window.homebridge.fixScrollHeight?.(); });
       const label = document.createElement('label');
-      label.className = 'form-label d-block';
-      label.textContent = 'Source name (e.g. Ring Front Doorbell)';
+      label.className = 'form-label d-block mt-3';
+      label.textContent = 'Source name';
       const name = document.createElement('input');
       name.className = 'form-control mb-2';
       name.value = trigger.name;
@@ -1085,6 +1113,8 @@
     }
     $('#addTrigger').disabled = !zones.length;
     updateSourcePicker();
+    updateSourceSummaries();
+    renderOverview();
   }
 
   function renderZones() {
@@ -1109,13 +1139,15 @@
       const version = window.homebridge.plugin?.installedVersion;
       if (version) $('#versionBadge').textContent = `v${version}`;
       setBasicFields();
-      selectTab('zones');
+      selectTab('overview');
       renderBridgeHealth();
       renderZones();
       renderLegacyBanner();
       $('#saveMotionGuardConfig').disabled = false;
       window.homebridge.disableSaveButton?.();
       setSyncStatus('Ready · changes autosave.');
+      refreshRingSetup();
+      refreshRingDiagnostics();
     } catch (error) {
       window.homebridge.toast.error(error.message || String(error), 'MotionGuard for Hue UI failed to load');
     } finally {
@@ -1145,6 +1177,7 @@
 
   $('#saveMotionGuardConfig').addEventListener('click', () => saveMotionGuardConfig(true));
   $$('[data-tab]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
+  $$('[data-go]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.go)));
   $('#discoverLights').addEventListener('click', () => discoverHueLights({ quiet: false }));
 
   function updateSourcePicker() {
@@ -1185,13 +1218,116 @@
       status.textContent = 'Accessory discovery failed: ' + String(error?.message || error).slice(0, 250) + '. Manual sources remain supported.';
     } finally { button.disabled = false; updateSourcePicker(); }
   });
+
+  function freshRing() {
+    if (!latestRing || latestRing.stale || Date.now() - runtimeCheckedAt > 45000) return null;
+    const age = Date.now() - Date.parse(latestRing.updatedAt);
+    return Number.isFinite(age) && age >= -5000 && age <= 45000 ? latestRing : null;
+  }
+  function paintBadge(node, label, tone) {
+    node.textContent = label;
+    node.className = 'badge text-bg-' + tone + (node.classList.contains('hmr-source-badge') ? ' hmr-source-badge' : '');
+  }
+  function ringConnection() {
+    const s = latestSetup;
+    const d = freshRing();
+    if (!config?.ringProviderEnabled) return ['Disabled', 'secondary', 'Direct Ring is disabled in configuration. Save and restart to apply changes.'];
+    if (!s || Date.now() - setupCheckedAt > 60000) return ['Checking / unknown','secondary','Local setup status is unavailable or being refreshed.'];
+    if (s.client !== 'installed') return ['Setup required','warning','Supported Ring client required. See Manage connection.'];
+    if (s.credential === 'missing') return ['Not enrolled','warning','Enroll a dedicated credential under Manage connection.'];
+    if (s.credential !== 'enrolled') return ['Credential issue','danger','Local credential cannot be read or is invalid.'];
+    if (!d) return ['Unknown','secondary','Runtime snapshot is missing or stale.'];
+    if (d.recovery?.state === 'recovering' || d.recovery?.state === 'backoff') return ['Recovering','warning','Automatic recovery is underway or scheduled.'];
+    if (d.state === 'starting') return ['Connecting','warning','Provider is initializing.'];
+    if (d.historyState === 'auth-suspended') return ['Authentication issue','danger','Ring history authentication was rejected; check provider setup.'];
+    if (d.state === 'degraded' || d.recovery?.state === 'suspended' || d.historyState === 'backoff') return ['Degraded','warning','Check diagnostics for subscription or history issues.'];
+    if (d.state !== 'discovered') return ['Stopped / error','danger','Provider state: ' + d.state + '. Check logs or restart after review.'];
+    const cameras = d.cameras || [];
+    if (!cameras.length || cameras.some(c => c.subscription !== 'attached')) return ['Check devices','warning','No cameras discovered or a subscription is not attached.'];
+    const recentApi = cameras.some(c => {
+      const age = Date.now() - Date.parse(c.history?.lastSuccessAt);
+      return Number.isFinite(age) && age >= -5000 && age <= 180000;
+    });
+    return recentApi
+      ? ['Connected','success', cameras.length + ' cameras · recent Ring history API success; push delivery not guaranteed.']
+      : ['Ready','secondary', cameras.length + ' cameras · subscriptions attached; current cloud connectivity unverified.'];
+  }
+  function renderRingConnection() {
+    const [label,tone,detail] = ringConnection();
+    paintBadge($('#ringConnectionBadge'),label,tone);
+    paintBadge($('#overviewRingBadge'),label,tone);
+    $('#ringConnectionDetail').textContent = detail;
+    $('#overviewRingDetail').textContent = detail;
+    $('#overviewUpdated').textContent = latestRing?.updatedAt ? 'Ring snapshot: ' + formatCheckedAt(latestRing.updatedAt) + ' · automatic local refresh' : 'Waiting for runtime status.';
+  }
+  function renderOverview() {
+    if (!config) return;
+    const zones = config.zones || [];
+    $('#overviewZones').textContent = zones.length;
+    $('#overviewZonesDetail').textContent = zones.filter(z => z.enabled !== false).length + ' configured enabled';
+    $('#overviewSources').textContent = (config.triggers || []).length;
+    const age = Date.now() - Date.parse(bridgeHealth.checkedAt);
+    const online = bridgeHealth.state === 'online';
+    const checked = Number.isFinite(age) && age >= -5000 && age < 120000;
+    paintBadge($('#overviewHueBadge'), online ? (checked ? 'Verified' : 'Last check OK') : bridgeHealth.state === 'offline' ? 'Check failed' : 'Not checked', online && checked ? 'success' : bridgeHealth.state === 'offline' ? 'danger' : 'secondary');
+    $('#overviewHueDetail').textContent = online ? (bridgeHealth.lightCount ?? discoveredLights.length) + ' light services · last checked ' + formatCheckedAt(bridgeHealth.checkedAt) : 'Bridge verification on opening or discovery.';
+  }
+  function updateSourceSummaries() {
+    const d = freshRing();
+    for (const card of $$('.hmr-source-card')) {
+      const t = (config?.triggers || []).find(t => t.id === card.dataset.sourceId);
+      if (!t) continue;
+      const zones = (t.zoneIds || []).map(id => (config.zones || []).find(z => z.id === id)?.name || 'Missing zone');
+      card.querySelector('.hmr-source-name').textContent = t.name || 'Motion source';
+      const label = t.enabled === false ? 'Disabled' : !zones.length ? 'Assign zone' : 'Enabled';
+      paintBadge(card.querySelector('.hmr-source-badge'),label,t.enabled === false ? 'secondary' : zones.length ? 'success' : 'warning');
+      const c = t.provider === 'ring' ? d?.cameras?.find(c => String(c.resourceId) === String(t.device?.resourceId)) : null;
+      const provider = t.provider === 'ring' ? 'Ring' : t.provider === 'hue' ? 'Hue' : 'Apple Home';
+      const activity = c?.lastMotionAt ? ' · Last motion ' + formatCheckedAt(c.lastMotionAt) : c ? ' · No motion this session' : '';
+      card.querySelector('.hmr-source-caption').textContent = provider + ' · ' + (zones.join(', ') || 'No zone assigned') + activity;
+    }
+  }
+  function renderDiagnosticSummary(data) {
+    const host = $('#ringDiagnosticSummary'), cameras = $('#ringCameraSummary');
+    host.replaceChildren(); cameras.replaceChildren();
+    if (!freshRing() || !data) { host.textContent = 'No recent runtime snapshot.'; return; }
+    const list = data.cameras || [];
+    for (const [label, value] of [
+      ['History requests',list.reduce((n,c)=>n+(c.history?.cumulative?.requests ?? c.history?.requests ?? 0),0)],
+      ['API failures',list.reduce((n,c)=>n+(c.history?.cumulative?.failures ?? c.history?.failures ?? 0),0)],
+      ['Recovery attempts',data.recovery?.attempts ?? 0],
+      ['Potentially missed',list.reduce((n,c)=>n+(c.history?.cumulative?.potentialMissed ?? c.history?.potentialMissed ?? 0),0)]
+    ]) {
+      const tile = document.createElement('div'); tile.className='hmr-tile';
+      const caption = document.createElement('div'); caption.className='small text-muted'; caption.textContent=label;
+      const metric = document.createElement('div'); metric.className='hmr-metric'; metric.textContent=value;
+      tile.append(caption,metric); host.append(tile);
+    }
+    for (const c of list) {
+      const tile = document.createElement('div'); tile.className='hmr-tile mb-2';
+      const title = document.createElement('div'); title.className='hmr-line';
+      const name = document.createElement('strong'); name.textContent=c.name;
+      const badge = document.createElement('span'); paintBadge(badge,c.subscription === 'attached' ? 'Attached' : c.subscription,c.subscription === 'attached' ? 'secondary' : 'warning');
+      title.append(name,badge);
+      const info = document.createElement('div'); info.className='small text-muted mt-1';
+      info.textContent=(c.lastMotionAt ? 'Last motion: '+formatCheckedAt(c.lastMotionAt) : 'No motion this session')+' · '+(c.history?.cumulative?.matched ?? c.history?.matched ?? 0)+' matched history events';
+      tile.append(title,info); cameras.append(tile);
+    }
+  }
+
   let ringSetupBusy = false;
+  let setupCheckedAt = 0;
+  let runtimeCheckedAt = 0;
+  let enrollNotice = '';
   function renderRingSetup(status) {
+    latestSetup = status;
+    setupCheckedAt = Date.now();
+    renderRingConnection();
     $('#ringSetupStatus').textContent = 'Optional client: ' + status.client +
       (status.installedVersion ? ' (' + status.installedVersion + ')' : '') +
       ' · Required: ' + status.expectedVersion + ' · Credential: ' + status.credential +
       ' · Runtime: ' + (status.runtime || 'unknown') + ' · Cached cameras: ' + (status.inventoryCount || 0) +
-      '. Enrollment is local storage only; account authentication and push delivery require runtime validation.';
+      '. Enrollment is local storage only; account authentication and push delivery require runtime validation.' + (enrollNotice ? ' ' + enrollNotice : '');
     $('#ringEnrollment').hidden = status.credential !== 'missing' || status.client !== 'installed';
     if ($('#ringEnrollment').hidden) $('#ringEnrollmentToken').value = '';
   }
@@ -1201,7 +1337,7 @@
     $('#refreshRingSetup').disabled = true;
     $('#enrollRingToken').disabled = true;
     try { renderRingSetup(await window.homebridge.request('/ring-setup-status', {})); }
-    catch { $('#ringSetupStatus').textContent = 'Unable to inspect local Ring setup.'; }
+    catch { latestSetup = null; setupCheckedAt = 0; renderRingConnection(); $('#ringSetupStatus').textContent = 'Unable to inspect local Ring setup.'; }
     finally { ringSetupBusy = false; $('#refreshRingSetup').disabled = false; $('#enrollRingToken').disabled = false; }
   }
   $('#refreshRingSetup').addEventListener('click', refreshRingSetup);
@@ -1218,9 +1354,10 @@
     $('#enrollRingToken').disabled = true;
     $('#refreshRingSetup').disabled = true;
     try {
+      enrollNotice = 'Credential saved. Enable Direct Ring, save and restart.';
       renderRingSetup(await window.homebridge.request('/ring-enroll', { token }));
-      $('#ringSetupStatus').textContent += ' Credential saved. Enable Direct Ring, save and restart.';
-    } catch { $('#ringSetupStatus').textContent = 'Enrollment failed. Check setup again; an existing credential is never replaced.'; }
+
+    } catch { enrollNotice = 'Enrollment failed. Existing credentials are never replaced.'; $('#ringSetupStatus').textContent = enrollNotice; }
     finally { ringSetupBusy = false; $('#enrollRingToken').disabled = false; $('#refreshRingSetup').disabled = false; }
   });
   async function refreshRingDiagnostics() {
@@ -1231,6 +1368,9 @@
     if (!host.children.length) host.textContent = 'Loading diagnostics…';
     try {
       const data = await window.homebridge.request('/ring-diagnostics', {});
+      latestRing = data; runtimeCheckedAt = Date.now();
+      renderRingConnection(); updateSourceSummaries(); renderDiagnosticSummary(data);
+      if (!$('#ringAdvancedDiagnostics').open) return;
       host.replaceChildren();
       const summary = document.createElement('p');
       summary.textContent = 'Provider: ' + data.state + (data.stale ? ' · stale or unavailable' : ' · recent runtime snapshot') +
@@ -1306,26 +1446,40 @@
         host.appendChild(row);
       }
     } catch {
+      latestRing = null; runtimeCheckedAt = 0; renderRingConnection(); updateSourceSummaries(); renderDiagnosticSummary(null);
       host.textContent = 'Unable to read Ring runtime diagnostics.';
     } finally { button.disabled = false; }
   }
   $('#refreshRingDiagnostics').addEventListener('click', refreshRingDiagnostics);
+  $('#ringAdvancedDiagnostics').addEventListener('toggle', () => {
+    if ($('#ringAdvancedDiagnostics').open) refreshRingDiagnostics();
+    window.homebridge.fixScrollHeight?.();
+  });
   setInterval(() => {
-    if (initialized && config?.ringProviderEnabled === true && !document.hidden &&
-        !$('[data-panel="sources"]').hidden) refreshRingDiagnostics();
-  }, 10000);
+    if (!initialized || !config || document.hidden) return;
+    renderRingConnection();
+    if (Date.now() - setupCheckedAt >= 30000) refreshRingSetup();
+    refreshRingDiagnostics();
+  }, 5000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && config) { refreshRingSetup(); refreshRingDiagnostics(); }
+  });
   $('#addDiscoveredSource').addEventListener('click', () => {
     const device = discoveredSources.find(d => d.id === $('#sourcePicker').value);
     if (!device || !(config?.zones || []).length) return;
     if (!Array.isArray(config.triggers)) config.triggers = [];
     if (config.triggers.some(t => t.device?.id === device.id)) return;
-    config.triggers.push({ id: makeZoneId().replace(/^zone-/, 'source-'), name: device.name, provider: ['ring', 'hue'].includes(device.provider) ? device.provider : 'homekit', enabled: true, zoneIds: [], device });
+    const id = makeZoneId().replace(/^zone-/, 'source-');
+    openSources.add(id);
+    config.triggers.push({ id, name: device.name, provider: ['ring', 'hue'].includes(device.provider) ? device.provider : 'homekit', enabled: true, zoneIds: [], device });
     renderTriggers(); scheduleSync();
   });
 
   $('#addTrigger').addEventListener('click', () => {
     if (!Array.isArray(config.triggers)) config.triggers = [];
-    config.triggers.push({ id: makeZoneId().replace(/^zone-/, 'source-'), name: 'Motion Source', provider: 'homekit', enabled: true, zoneIds: [] });
+    const id = makeZoneId().replace(/^zone-/, 'source-');
+    openSources.add(id);
+    config.triggers.push({ id, name: 'Motion Source', provider: 'homekit', enabled: true, zoneIds: [] });
     renderTriggers();
     scheduleSync();
   });
