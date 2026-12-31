@@ -21,6 +21,7 @@ jobs:
       run:
         shell: bash
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -38,6 +39,16 @@ jobs:
         working-directory: ring-candidate
         run: |
           node --input-type=module -e "import {RingApi, PushNotificationAction} from 'ring-client-api'; if(typeof RingApi !== 'function' || !PushNotificationAction?.Motion) throw Error('Missing required exports')"
+      - name: Install actual MotionGuard tarball with normal lifecycle behavior
+        run: |
+          npm pack --pack-destination .
+          mkdir integrated-candidate
+          cd integrated-candidate
+          npm init -y
+          npm install --no-audit ../homebridge-hue-motion-restore-*.tgz
+          npm ls ring-client-api
+          node -e "const p=require('node:path'); const base=p.dirname(require.resolve('homebridge-hue-motion-restore')); const entry=require.resolve('ring-client-api',{paths:[base]}); if(!entry) throw Error('Missing optional client')"
+          npm audit --omit=dev --audit-level=high
       - name: Preserve dependency resolution for review
         if: always()
         uses: actions/upload-artifact@v4
