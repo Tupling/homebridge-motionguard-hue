@@ -76,6 +76,7 @@
     delete next.directRingDebug;
     delete next.ringRefreshToken;
     next.ringProviderEnabled = next.ringProviderEnabled === true;
+    next.ringHistoryReconciliation = next.ringHistoryReconciliation === true;
     next.performanceLogging = next.performanceLogging !== false;
     next.debug = Boolean(next.debug);
 
@@ -1198,6 +1199,9 @@
         (data.updatedAt ? ' · updated ' + formatCheckedAt(data.updatedAt) : '') +
         '. Subscription attachment does not prove cloud push connectivity. Zone dispatch does not prove physical light activation.';
       host.appendChild(summary);
+      const historySummary = document.createElement('p');
+      historySummary.textContent = 'History reconciliation: ' + (data.historyState || 'unavailable') + '. Read-only; never triggers lighting. Counts compare a rolling 30-minute window.';
+      host.appendChild(historySummary);
       for (const camera of data.cameras || []) {
         const row = document.createElement('div');
         row.className = 'border rounded p-2 mb-2';
@@ -1209,6 +1213,12 @@
           'Received: ' + camera.received + ' · Motion: ' + camera.accepted + ' · Filtered: ' + camera.filtered,
           'Routed events: ' + camera.routed + ' · No dispatch: ' + camera.noDispatch + ' · Route errors: ' + camera.routeErrors,
           'Zone outcomes: ' + (Object.entries(camera.outcomes || {}).map(([k,v]) => k + ': ' + v).join(' · ') || 'None'),
+          ...(camera.history ? [
+            'History: ' + camera.history.state + ' · requests: ' + camera.history.requests + ' · failures: ' + camera.history.failures,
+            'Window: matched ' + camera.history.matched + ' · potentially missed ' + camera.history.potentialMissed + ' · pending ' + camera.history.pending,
+            'Push IDs identified: ' + camera.history.pushIdentified + ' · unidentified: ' + camera.history.pushUnidentified + ' · repeated IDs: ' + camera.history.repeatedPushIds,
+            'Latest observed history age: ' + (camera.history.latestFirstSeenLagMs == null ? 'None' : Math.round(camera.history.latestFirstSeenLagMs / 1000) + 's') + ' · full pages: ' + camera.history.fullPages,
+          ] : []),
           'Last category: ' + (camera.lastCategory || 'None'),
           'Last notification: ' + (formatCheckedAt(camera.lastNotificationAt) || 'None'),
           'Last motion: ' + (formatCheckedAt(camera.lastMotionAt) || 'None'),
