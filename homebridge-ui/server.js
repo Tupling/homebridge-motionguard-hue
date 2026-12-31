@@ -96,8 +96,9 @@ function publicFixture(fixture) {
     }
 
     async getInventory(payload) {
+      let client;
       try {
-        const client = buildClient(payload);
+        client = buildClient(payload);
         const inventory = await client.getDeviceInventory();
         const lights = Object.values(inventory.lights)
           .map(publicLight)
@@ -114,6 +115,8 @@ function publicFixture(fixture) {
         };
       } catch (error) {
         throw new RequestError(safeMessage(error));
+      } finally {
+        client?.stopEventStream();
       }
     }
 

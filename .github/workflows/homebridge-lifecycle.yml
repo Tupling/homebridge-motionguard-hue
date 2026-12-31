@@ -1,0 +1,29 @@
+name: Homebridge certification preflight
+on:
+  push:
+    branches: ['release/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - name: Install packed candidate alongside Homebridge
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          npm install --prefix "$RUNNER_TEMP/hb-candidate" --ignore-scripts --no-audit --no-fund homebridge@2.5.1 "$RUNNER_TEMP/homebridge-hue-motion-restore-0.9.0-beta.1.tgz"
+      - name: Start and stop isolated Homebridge processes
+        env:
+          MOTIONGUARD_HB_DIR: ${{ runner.temp }}/hb-candidate
+        run: node --test test/homebridge-lifecycle.cjs
