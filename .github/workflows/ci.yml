@@ -16,9 +16,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
+      - name: Resolve dependency lock if not yet committed
+        run: npm install --package-lock-only --ignore-scripts --no-audit
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
       - run: npm pack --dry-run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: integrated-lock-node-${{ matrix.node }}
+          path: package-lock.json
