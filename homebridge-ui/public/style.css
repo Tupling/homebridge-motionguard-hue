@@ -80,3 +80,16 @@
 .hmr-source-caption { margin-top:.25rem; }
 .hmr-shell summary:focus-visible { outline:2px solid var(--bs-primary,#8254ca); outline-offset:3px; }
 .hmr-shell .badge { white-space:normal; text-align:center; }
+
+/* Consistent zone cards and compact save feedback. */
+.hmr-save-strip { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.5rem .65rem; border:1px solid var(--bs-border-color,#777); border-radius:.5rem; }
+.hmr-save-strip .btn { flex-shrink:0; }
+.hmr-zone-head { display:block; padding:.9rem; border-bottom:0; }
+.hmr-zone-head .zone-title { font-size:1rem; overflow-wrap:anywhere; min-width:0; }
+.hmr-zone-head .hmr-zone-summary { font-size:.88rem; opacity:1; overflow-wrap:anywhere; }
+.hmr-zone-source-summary { overflow-wrap:anywhere; }
+.hmr-zone-actions { display:flex; justify-content:flex-end; margin-top:.75rem; }
+.hmr-zone-advanced { border-top:1px solid var(--bs-border-color,#777); padding-top:.75rem; }
+.hmr-zone-danger { border-top:1px solid var(--bs-border-color,#777); padding-top:.75rem; }
+.hmr-shell .hmr-accent-action { border-color:#8254ca; color:inherit; }
+.hmr-shell .hmr-accent-action:hover,.hmr-shell .hmr-accent-action:focus-visible { background:#6941ad; color:#fff; }
