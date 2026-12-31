@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0-beta.1 (release qualification)
+
+- Freeze alpha functionality and commit the integrated Ring dependency shrinkwrap.
+- Require strict locked installations, package inclusion checks and cross-platform integrated client export qualification.
+- Keep prerelease publication on the next dist-tag, separate from the stable latest tag.
+- Fresh-install, stable migration, live recovery and extended reliability qualification remain pending.
+
 ## 0.9.0-alpha.14.3 (development preview)
 
 - Declared pinned Ring client as a conventional optional NPM dependency and replaced the private-storage module loader with a fixed package import.

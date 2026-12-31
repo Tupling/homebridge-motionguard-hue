@@ -18,10 +18,13 @@ jobs:
           node-version: '24'
           registry-url: https://registry.npmjs.org
           cache: npm
+          cache-dependency-path: npm-shrinkwrap.json
       - name: Ensure npm supports trusted publishing
         run: npm install --global npm@11
       - run: npm ci
       - run: npm run check
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
       - name: Verify release version matches package
         run: |
           node -e "const pkg=require('./package.json'); const tag=process.env.GITHUB_REF_NAME.replace(/^v/, ''); if (pkg.version !== tag) throw new Error(`Release tag ${tag} does not match package version ${pkg.version}`);"
@@ -37,4 +40,10 @@ jobs:
           fi
       - name: Publish package
         if: steps.published.outputs.exists != 'true'
-        run: npm publish --access public --provenance
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [[ "$VERSION" == *-* ]]; then
+            npm publish --access public --provenance --tag next
+          else
+            npm publish --access public --provenance --tag latest
+          fi

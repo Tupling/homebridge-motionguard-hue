@@ -1,11 +1,13 @@
 name: Ring dependency qualification
 on:
   workflow_dispatch:
+  push:
+    branches: ['release/**']
   pull_request:
     paths:
       - '.github/workflows/ring-dependency-qualification.yml'
       - 'package.json'
-      - 'package-lock.json'
+      - 'npm-shrinkwrap.json'
       - 'lib/ring-provider.js'
 permissions:
   contents: read
@@ -47,7 +49,9 @@ jobs:
           npm init -y
           npm install --no-audit ../homebridge-hue-motion-restore-*.tgz
           npm ls ring-client-api
+          node -e "const p=require('node:path'),fs=require('node:fs'); const base=p.dirname(require.resolve('homebridge-hue-motion-restore')); if(!fs.existsSync(p.join(base,'npm-shrinkwrap.json'))) throw Error('Missing published shrinkwrap')"
           node -e "const p=require('node:path'); const base=p.dirname(require.resolve('homebridge-hue-motion-restore')); const entry=require.resolve('ring-client-api',{paths:[base]}); if(!entry) throw Error('Missing optional client')"
+          node --input-type=module -e "import {createRequire} from 'node:module'; import {pathToFileURL} from 'node:url'; const r=createRequire(import.meta.url); const client=await import(pathToFileURL(createRequire(r.resolve('homebridge-hue-motion-restore')).resolve('ring-client-api')).href); if(typeof client.RingApi !== 'function' || !client.PushNotificationAction?.Motion) throw Error('Missing required exports')"
           npm audit --omit=dev --audit-level=high
       - name: Preserve dependency resolution for review
         if: always()
