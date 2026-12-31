@@ -110,8 +110,19 @@
         <select id="sourcePicker" class="form-select" disabled><option value="">Discover devices first</option></select>
         <button id="addDiscoveredSource" type="button" class="btn btn-primary btn-sm mt-2" disabled>Add Selected Source</button>
       </div>
-      <div class="alert alert-secondary small">
-        Direct Ring is experimental and requires a separate enrollment and optional client installation. Enable it in Settings, restart, then discover sources. Never reuse another plugin's token. Ring inventory alone does not verify push delivery.
+      <div class="border rounded p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center gap-2">
+          <strong>Direct Ring setup <span class="badge bg-secondary">Experimental</span></strong>
+          <button id="refreshRingSetup" type="button" class="btn btn-outline-primary btn-sm">Check setup</button>
+        </div>
+        <div id="ringSetupStatus" class="small mt-2" role="status">Check local client and enrollment status.</div>
+        <div id="ringEnrollment" class="mt-3" hidden>
+          <label for="ringEnrollmentToken" class="form-label">Separate Ring refresh token</label>
+          <input id="ringEnrollmentToken" class="form-control" type="password" autocomplete="off" spellcheck="false" maxlength="100000">
+          <div class="form-text">Generate a dedicated token using the Ring client's authentication utility. Never use another plugin's token. Use a trusted local or HTTPS Homebridge session. The token is not saved in config.json or returned by this interface.</div>
+          <button id="enrollRingToken" type="button" class="btn btn-primary btn-sm mt-2">Enroll credential</button>
+        </div>
+        <div class="small mt-2">After enrollment, enable Direct Ring in Settings, save, restart, then discover and assign cameras. Existing tokens cannot be replaced from this screen. <a href="https://github.com/Tupling/homebridge-motionguard-hue/blob/feature/v0.9.0-trigger-routing/README.md#experimental-direct-ring-preview" target="_blank" rel="noopener noreferrer">Setup instructions</a>.</div>
       </div>
       <div class="border rounded p-3 mb-3">
         <strong>Direct Ring diagnostics</strong>
