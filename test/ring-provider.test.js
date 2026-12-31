@@ -34,3 +34,73 @@ test('camera diagnostic counters distinguish accepted and filtered events', () =
   assert.equal(zone.lastMotion.status, 'applied');
   assert.equal(zone.lastRestore.status, 'restored');
 });
+
+test('confirmed subscription failure schedules only one bounded recovery', () => {
+  const provider = new RingProvider('/unused', () => {}, { info() {}, warn() {} });
+  provider.publishDiagnostics = () => {};
+  provider.scheduleRecovery('subscription-error');
+  const timer = provider.recoveryTimer;
+  assert.ok(timer);
+  provider.scheduleRecovery('subscription-completed');
+  assert.equal(provider.recoveryTimer, timer);
+  assert.equal(provider.recovery.state, 'backoff');
+  provider.stop();
+  assert.equal(provider.recoveryTimer, null);
+  assert.equal(provider.recovery.state, 'stopped');
+});
+test('recovery limit is fail-closed', () => {
+  const provider = new RingProvider('/unused', () => {}, { info() {}, warn() {} });
+  provider.publishDiagnostics = () => {};
+  provider.recovery.consecutiveAttempts = provider.recoveryDelays.length;
+  provider.scheduleRecovery('subscription-error');
+  assert.equal(provider.recovery.state, 'suspended');
+  assert.equal(provider.recoveryTimer, null);
+});
+test('recovery waits for teardown and keeps lighting outcomes and observers', async () => {
+  const provider = new RingProvider('/unused', () => {}, { info() {}, warn() {} });
+  provider.publishDiagnostics = () => {};
+  const observer = { checkpoint: () => ({ matched: 1 }) };
+  provider.historyTargets = [{ resourceId: '123', observer }];
+  provider.recordZoneOutcome('zone-a','motion',{status:'applied'});
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  provider.api = { disconnect: () => gate };
+  let connected = false;
+  provider.connectSession = async previous => {
+    assert.equal(previous.get('123'), observer);
+    assert.equal(provider.api, null);
+    connected = true;
+    provider.diagnostics.state = 'discovered';
+  };
+  const recovery = provider.recover();
+  assert.equal(connected, false);
+  release();
+  await recovery;
+  assert.equal(connected, true);
+  assert.equal(provider.recovery.successes, 1);
+  assert.equal(provider.diagnostics.zones[0].motion.applied, 1);
+});
+test('failed teardown never starts replacement session', async () => {
+  const provider = new RingProvider('/unused', () => {}, { info() {}, warn() {} });
+  provider.publishDiagnostics = () => {};
+  provider.api = { disconnect: async () => { throw Error('failed'); } };
+  let connected = false;
+  provider.connectSession = async () => { connected = true; };
+  await provider.recover();
+  assert.equal(connected, false);
+  assert.equal(provider.recovery.state, 'suspended');
+});
+test('shutdown during recovery prevents new connection', async () => {
+  const provider = new RingProvider('/unused', () => {}, { info() {}, warn() {} });
+  provider.publishDiagnostics = () => {};
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  provider.api = { disconnect: () => gate };
+  let connected = false;
+  provider.connectSession = async () => { connected = true; };
+  const recovery = provider.recover();
+  provider.stop();
+  release();
+  await recovery;
+  assert.equal(connected, false);
+});
