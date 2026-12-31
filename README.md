@@ -537,9 +537,9 @@ Use **Discover Homebridge Sources** to select cached motion, doorbell, contact o
 
 The development branch includes optional direct Ring motion routing, with no Apple Home automation required for direct sources. The published stable release remains separate. HomeKit routing does not require Ring enrollment.
 
-**Preview setup:** use a trusted Homebridge administrator session on localhost or HTTPS. The optional pinned `ring-client-api@15.0.1` must already be installed under the private `motionguard-ring/node_modules` directory inside Homebridge storage. Dependency installation is not automated. Review its dependency audit and use the upstream Ring client authentication utility to generate a separate credential (including MFA if required). Do not reuse Homebridge Ring credentials. The existing isolated-client installation procedure is intended for developers, not a general public installation recommendation.
+**Preview setup:** use a trusted Homebridge administrator session on localhost or HTTPS. The development package declares `ring-client-api@15.0.1` as an optional NPM dependency. Normal plugin installation attempts to install it; if unavailable, Hue and Apple Home routing remain usable. Use the upstream Ring client authentication utility to generate a separate credential (including MFA if required). Do not reuse Homebridge Ring credentials. Existing private enrollment and reliability files remain in place; the old isolated client is no longer loaded. Do not delete the credential directory.
 
-1. In MotionGuard, open Sources and select Check setup.
+1. In MotionGuard, open Sources and expand Manage connection. Setup status refreshes automatically.
 2. If the supported client is installed and no credential exists, enter the dedicated refresh token in the enrollment field. It is written to a private local file, not config.json. Enrollment does not verify the account.
 3. Enable the experimental provider in Settings, save, and restart Homebridge.
 4. Discover motion sources, select the Ring camera and assign its lighting zone. Save and restart.
