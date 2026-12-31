@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0-alpha.12.1 (development preview)
+
+- Added opt-in persistent aggregate Ring event reconciliation statistics, rolling and cumulative comparisons, and observed history age summaries.
+- Added bounded approximate P95 age buckets and atomic private checkpoints; no event payloads or event IDs stored in the archive.
+- Preserved immediate push-driven lighting and independent restoration. History remains diagnostic only; no automatic reconnection or history-based lighting activation.
+- Direct Ring remains experimental and requires separate enrollment and the pinned optional client. Public stable release pending regression, installation, migration and certification checks.
+
 ## 0.8.4 (proposed)
 
 - Added a per-zone Motion Color Mode (Preserve Existing Color or Bright White) in Homebridge configuration.
