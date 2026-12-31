@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0-alpha.14.3 (development preview)
+
+- Declared pinned Ring client as a conventional optional NPM dependency and replaced the private-storage module loader with a fixed package import.
+- Preserved existing enrollment and reliability storage; missing optional client leaves other providers usable.
+- Added package-resolution regression coverage and normal-install qualification. Lockfile generation and integrated package qualification remain release gates.
+
 ## 0.9.0-alpha.14.2 (development preview)
 
 - Refined zone cards with consistent spacing, assigned light counts, configured color mode and restore delay, and source route summaries.
