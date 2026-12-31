@@ -117,11 +117,27 @@ test('enrollment is private, status is redacted, and existing tokens cannot be o
     enroll(storage, token);
     const status = ringSetupStatus(storage);
     assert.equal(status.credential, 'enrolled');
-    assert.equal(status.client, 'missing');
+    assert.ok(['missing', 'installed'].includes(status.client));
+    assert.equal(status.expectedVersion, '15.0.1');
     assert.equal(JSON.stringify(status).includes(token), false);
     assert.throws(() => enroll(storage, 'different-test-credential'));
     const file = path.join(storage, 'motionguard-ring', 'token');
     assert.equal(fs.readFileSync(file, 'utf8'), token);
     assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  } finally { fs.rmSync(storage, { recursive: true, force: true }); }
+});
+
+test('private storage cannot supply a Ring client dependency', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const { ringSetupStatus } = require('../lib/ring-provider');
+  const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'motionguard-client-'));
+  try {
+    const before = ringSetupStatus(storage);
+    const fake = path.join(storage, 'motionguard-ring', 'node_modules', 'ring-client-api');
+    fs.mkdirSync(fake, { recursive: true });
+    fs.writeFileSync(path.join(fake, 'package.json'), JSON.stringify({ name: 'ring-client-api', version: '99.0.0' }));
+    const after = ringSetupStatus(storage);
+    assert.equal(after.client, before.client);
+    assert.equal(after.installedVersion, before.installedVersion);
   } finally { fs.rmSync(storage, { recursive: true, force: true }); }
 });
