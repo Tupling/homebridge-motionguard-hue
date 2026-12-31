@@ -133,6 +133,11 @@
         <label class="form-check-label" for="ringProviderEnabled">Enable experimental direct Ring provider (separate enrollment required)</label>
         <div class="form-text">Requires restart. Existing HomeKit sources remain available.</div>
       </div>
+      <div class="form-check mb-3">
+        <input class="form-check-input config-field" type="checkbox" id="ringHistoryReconciliation" data-key="ringHistoryReconciliation" data-boolean="true" data-default-boolean="false">
+        <label class="form-check-label" for="ringHistoryReconciliation">Observe Ring event history (experimental, read-only)</label>
+        <div class="form-text">Opt in to periodic requests using the existing Ring session to compare recorded motion with push notifications. No video downloads or lighting activation. Requires restart.</div>
+      </div>
       <div class="row g-3">
         <div class="col-md-4">
           <label class="form-label" for="brightness">Default Motion Brightness (%)</label>
