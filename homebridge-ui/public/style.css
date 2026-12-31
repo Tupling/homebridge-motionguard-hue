@@ -67,3 +67,16 @@
 .hmr-inventory-row .btn,.hmr-assigned-main .btn,.hmr-assigned-heading .btn,#addZone { white-space:nowrap; flex-shrink:0; }
 .hmr-tabs .btn { border-color:#8254ca; color:inherit; }
 .hmr-tabs .btn.active { background:#6941ad; color:white; border-color:#8254ca; }
+
+/* Device-centric dashboard, using host theme colors. */
+.hmr-status-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 220px),1fr)); gap:.65rem; }
+.hmr-tile { border:1px solid var(--bs-border-color,#777); border-radius:.65rem; padding:.85rem; background:rgba(127,127,127,.035); min-width:0; overflow-wrap:anywhere; }
+.hmr-line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
+.hmr-metric { font-size:1.65rem; font-weight:650; line-height:1.4; font-variant-numeric:tabular-nums; }
+.hmr-source-summary { cursor:pointer; list-style:none; padding-right:1.3rem; position:relative; }
+.hmr-source-summary::-webkit-details-marker { display:none; }
+.hmr-source-summary::after { content:'›'; position:absolute; right:0; top:0; font-size:1.3rem; }
+.hmr-source-card[open] > .hmr-source-summary::after { transform:rotate(90deg); }
+.hmr-source-caption { margin-top:.25rem; }
+.hmr-shell summary:focus-visible { outline:2px solid var(--bs-primary,#8254ca); outline-offset:3px; }
+.hmr-shell .badge { white-space:normal; text-align:center; }
