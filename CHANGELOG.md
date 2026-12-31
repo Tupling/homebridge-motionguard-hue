@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0-alpha.13 (development preview)
+
+- Added bounded direct Ring session recovery for terminal camera subscription failures only; inactive cameras and history mismatches never initiate reconnects.
+- Added recovery cooldown, attempt cap, serialized session teardown, stale callback guards and fail-closed session transition handling. Lighting and restoration remain independent.
+- Added recovery status diagnostics and regression tests. Live fault-injection and certification checks remain pending.
+
 ## 0.9.0-alpha.12.1 (development preview)
 
 - Added opt-in persistent aggregate Ring event reconciliation statistics, rolling and cumulative comparisons, and observed history age summaries.
