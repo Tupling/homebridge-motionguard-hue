@@ -36,10 +36,10 @@
     <h5>System overview</h5>
     <p class="small text-muted">Your connections and configured lighting at a glance.</p>
     <div class="hmr-status-grid">
-      <div class="hmr-tile"><div class="hmr-line"><strong>Philips Hue</strong><span id="overviewHueBadge" class="badge text-bg-secondary">Checking</span></div><p id="overviewHueDetail" class="small text-muted mb-2">Local bridge verification</p><button type="button" data-go="bridge" class="btn btn-outline-secondary btn-sm">Manage bridge</button></div>
-      <div class="hmr-tile"><div class="hmr-line"><strong>Ring</strong><span id="overviewRingBadge" class="badge text-bg-secondary">Checking</span></div><p id="overviewRingDetail" class="small text-muted mb-2">Reading local status…</p><button type="button" data-go="sources" class="btn btn-outline-secondary btn-sm">Manage sources</button></div>
-      <div class="hmr-tile"><strong>Lighting zones</strong><div class="hmr-metric" id="overviewZones">—</div><p class="small text-muted mb-2" id="overviewZonesDetail">Configured zones</p><button type="button" data-go="zones" class="btn btn-outline-secondary btn-sm">Manage zones</button></div>
-      <div class="hmr-tile"><strong>Motion sources</strong><div class="hmr-metric" id="overviewSources">—</div><p class="small text-muted mb-2">Configured routes, not verified device availability</p><button type="button" data-go="sources" class="btn btn-outline-secondary btn-sm">Manage sources</button></div>
+      <div class="hmr-tile"><div class="hmr-line"><strong>Philips Hue</strong><span id="overviewHueBadge" class="badge text-bg-secondary">Checking</span></div><p id="overviewHueDetail" class="small text-muted mb-2">Local bridge verification</p><button type="button" data-go="bridge" class="btn btn-outline-primary btn-sm hmr-accent-action">Manage bridge</button></div>
+      <div class="hmr-tile"><div class="hmr-line"><strong>Ring</strong><span id="overviewRingBadge" class="badge text-bg-secondary">Checking</span></div><p id="overviewRingDetail" class="small text-muted mb-2">Reading local status…</p><button type="button" data-go="sources" data-open-ring="true" class="btn btn-outline-primary btn-sm hmr-accent-action">Manage Ring</button></div>
+      <div class="hmr-tile"><strong>Lighting zones</strong><div class="hmr-metric" id="overviewZones">—</div><p class="small text-muted mb-2" id="overviewZonesDetail">Configured zones</p><button type="button" data-go="zones" class="btn btn-outline-primary btn-sm hmr-accent-action">Manage zones</button></div>
+      <div class="hmr-tile"><strong>Motion sources</strong><div class="hmr-metric" id="overviewSources">—</div><p class="small text-muted mb-2" id="overviewSourcesDetail">Configured routes</p><button type="button" data-go="sources" class="btn btn-outline-primary btn-sm hmr-accent-action">Manage routes</button></div>
     </div>
     <p id="overviewUpdated" class="small text-muted mt-2">Ring status updates automatically while this window is visible.</p>
   </section>
@@ -113,20 +113,28 @@
       <div><strong>Motion Sources &amp; Trigger Routes</strong>
         <div class="small text-muted">Discover motion devices and assign one or more lighting zones.</div>
       </div>
-      <button id="addTrigger" class="btn btn-primary btn-sm" type="button">+ Add Manual Source</button>
+      <button id="openAddSource" class="btn btn-outline-primary hmr-accent-action btn-sm" type="button">+ Add Source</button>
     </div>
     <div class="card-body">
-      <p class="small text-muted">Hue motion sensors use direct bridge events after saving and restarting. Homebridge cameras still require an Apple Home automation targeting their source switch. Discovery does not prove live event delivery.</p>
-      <div class="border rounded p-3 mb-3">
-        <button id="discoverSources" type="button" class="btn btn-outline-primary btn-sm">Discover Motion Sources</button>
-        <div id="sourceDiscoveryStatus" class="small text-muted mt-2" role="status">Discover direct Hue sensors and cached Homebridge devices. Event delivery must be tested.</div>
+      <p class="small text-muted">Assign sources to zones below. Direct Hue and Ring use their own events; Apple Home sources require an automation. Save and restart to apply changes.</p>
+      <div class="hmr-line mb-2"><strong>Configured sources</strong><span id="sourceRouteCount" class="small text-muted"></span></div>
+      <div id="triggerRoutes"></div>
+      <p id="sourceEmpty" class="small text-muted">No sources yet. Add a device or manual Apple Home source.</p>
+      <details id="addSourcePanel" class="hmr-tile mb-3">
+        <summary class="fw-semibold">Add a motion source</summary>
+        <p class="small text-muted mt-2">Discover devices or create a manual Apple Home source. Discovery does not verify event delivery.</p>
+        <button id="discoverSources" type="button" class="btn btn-outline-primary hmr-accent-action btn-sm">Discover devices</button>
+        <div id="sourceDiscoveryStatus" class="small text-muted mt-2" role="status">Search direct Hue sensors and cached devices.</div>
         <label for="sourcePicker" class="form-label mt-2">Discovered motion sources</label>
         <select id="sourcePicker" class="form-select" disabled><option value="">Discover devices first</option></select>
-        <button id="addDiscoveredSource" type="button" class="btn btn-primary btn-sm mt-2" disabled>Add Selected Source</button>
-      </div>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          <button id="addDiscoveredSource" type="button" class="btn btn-outline-primary hmr-accent-action btn-sm" disabled>Add selected source</button>
+          <button id="addTrigger" class="btn btn-outline-primary hmr-accent-action btn-sm" type="button">Add manual source</button>
+        </div>
+      </details>
       <div class="border rounded p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center gap-2">
-          <strong>Ring <span class="small text-muted">Experimental</span></strong>
+          <strong>Ring <span class="small text-muted">Beta integration</span></strong>
           <span id="ringConnectionBadge" class="badge text-bg-secondary" role="status">Checking</span>
         </div>
         <div id="ringConnectionDetail" class="small text-muted mt-2">Reading local provider status…</div>
@@ -139,16 +147,15 @@
           <div class="form-text">Generate a dedicated token using the Ring client's authentication utility. Never use another plugin's token. Use a trusted local or HTTPS Homebridge session. The token is not saved in config.json or returned by this interface.</div>
           <button id="enrollRingToken" type="button" class="btn btn-primary btn-sm mt-2">Enroll credential</button>
         </div>
-        <div class="small mt-2">After enrollment, enable Direct Ring in Settings, save, restart, then discover and assign cameras. Existing tokens cannot be replaced from this screen. <a href="https://github.com/Tupling/homebridge-motionguard-hue/blob/feature/v0.9.0-trigger-routing/README.md#experimental-direct-ring-preview" target="_blank" rel="noopener noreferrer">Setup instructions</a>.</div>
+        <div class="small mt-2">After enrollment, enable Direct Ring in Settings, save, restart, then discover and assign cameras. Existing tokens cannot be replaced from this screen. <a href="https://github.com/Tupling/homebridge-motionguard-hue/blob/release/v0.9.0/README.md#experimental-direct-ring-preview" target="_blank" rel="noopener noreferrer">Setup instructions</a>.</div>
         </details>
       </div>
-      <div id="triggerRoutes"></div>
     </div>
   </div>
 
   <section class="hmr-panel mb-3" data-panel="diagnostics" hidden>
     <div class="hmr-line mb-2"><h5 class="mb-0">Diagnostics</h5><button id="refreshRingDiagnostics" type="button" class="btn btn-outline-secondary btn-sm">Refresh</button></div>
-    <p class="small text-muted">Local provider diagnostics update automatically. History monitoring is read-only.</p>
+    <p class="small text-muted">Local diagnostics refresh automatically. History counts are cumulative; recovery attempts are session-specific. History monitoring never triggers lighting.</p>
     <div id="ringDiagnosticSummary" class="hmr-status-grid mb-3"></div>
     <div id="ringCameraSummary" class="mb-3"></div>
     <details id="ringAdvancedDiagnostics" class="hmr-tile"><summary>Advanced technical details</summary>
@@ -164,12 +171,12 @@
     <div class="card-body">
       <div class="form-check mb-3">
         <input class="form-check-input config-field" type="checkbox" id="ringProviderEnabled" data-key="ringProviderEnabled" data-boolean="true" data-default-boolean="false">
-        <label class="form-check-label" for="ringProviderEnabled">Enable experimental direct Ring provider (separate enrollment required)</label>
+        <label class="form-check-label" for="ringProviderEnabled">Enable Direct Ring (beta; separate enrollment required)</label>
         <div class="form-text">Requires restart. Existing HomeKit sources remain available.</div>
       </div>
       <div class="form-check mb-3">
         <input class="form-check-input config-field" type="checkbox" id="ringHistoryReconciliation" data-key="ringHistoryReconciliation" data-boolean="true" data-default-boolean="false">
-        <label class="form-check-label" for="ringHistoryReconciliation">Observe Ring event history (experimental, read-only)</label>
+        <label class="form-check-label" for="ringHistoryReconciliation">Observe Ring event history (beta; read-only)</label>
         <div class="form-text">Opt in to periodic requests using the existing Ring session to compare recorded motion with push notifications. No video downloads or lighting activation. Requires restart.</div>
       </div>
       <div class="row g-3">

@@ -1072,7 +1072,7 @@
       if (trigger.device) {
         const info = document.createElement('p');
         info.className = 'small text-muted';
-        info.textContent = [trigger.device.name, trigger.device.serviceName, trigger.device.plugin, trigger.device.bridge, trigger.device.event, (trigger.provider === 'ring' ? 'Experimental direct Ring route · live event not verified' : trigger.provider === 'hue' ? 'Direct event route · live event not verified' : 'Apple Home automation required · live event not verified')].filter(Boolean).join(' · ');
+        info.textContent = [trigger.device.name, trigger.device.serviceName, trigger.device.plugin, trigger.device.bridge, trigger.device.event, (trigger.provider === 'ring' ? 'Direct Ring beta route · test event delivery' : trigger.provider === 'hue' ? 'Direct event route · live event not verified' : 'Apple Home automation required · live event not verified')].filter(Boolean).join(' · ');
         card.appendChild(info);
       }
       const checkbox = (caption, checked, change) => {
@@ -1194,7 +1194,22 @@
 
   $('#saveMotionGuardConfig').addEventListener('click', () => saveMotionGuardConfig(true));
   $$('[data-tab]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
-  $$('[data-go]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.go)));
+  $$('[data-go]').forEach(button => button.addEventListener('click', () => {
+    selectTab(button.dataset.go);
+    if (button.dataset.openRing === 'true') {
+      $('#ringManage').open = true;
+      $('#ringManage').scrollIntoView?.({ block: 'nearest' });
+      window.homebridge.fixScrollHeight?.();
+    }
+  }));
+  $('#openAddSource').addEventListener('click', () => {
+    $('#addSourcePanel').open = true;
+    $('#addSourcePanel').scrollIntoView?.({ block: 'nearest' });
+    window.homebridge.fixScrollHeight?.();
+  });
+  for (const id of ['addSourcePanel', 'ringManage']) {
+    $('#' + id).addEventListener('toggle', () => window.homebridge.fixScrollHeight?.());
+  }
   $('#discoverLights').addEventListener('click', () => discoverHueLights({ quiet: false }));
 
   function updateSourcePicker() {
@@ -1282,7 +1297,12 @@
     const zones = config.zones || [];
     $('#overviewZones').textContent = zones.length;
     $('#overviewZonesDetail').textContent = zones.filter(z => z.enabled !== false).length + ' configured enabled';
-    $('#overviewSources').textContent = (config.triggers || []).length;
+    const sources = config.triggers || [];
+    const enabled = sources.filter(t => t.enabled !== false).length;
+    $('#overviewSources').textContent = sources.length;
+    $('#overviewSourcesDetail').textContent = enabled + ' configured enabled · delivery not verified';
+    $('#sourceRouteCount').textContent = enabled + ' enabled / ' + sources.length + ' configured';
+    $('#sourceEmpty').hidden = sources.length !== 0;
     const age = Date.now() - Date.parse(bridgeHealth.checkedAt);
     const online = bridgeHealth.state === 'online';
     const checked = Number.isFinite(age) && age >= -5000 && age < 120000;
@@ -1296,8 +1316,12 @@
       if (!t) continue;
       const zones = (t.zoneIds || []).map(id => (config.zones || []).find(z => z.id === id)?.name || 'Missing zone');
       card.querySelector('.hmr-source-name').textContent = t.name || 'Motion source';
-      const label = t.enabled === false ? 'Disabled' : !zones.length ? 'Assign zone' : 'Enabled';
-      paintBadge(card.querySelector('.hmr-source-badge'),label,t.enabled === false ? 'secondary' : zones.length ? 'success' : 'warning');
+      const targets = (t.zoneIds || []).map(id => (config.zones || []).find(z => z.id === id));
+      const missing = targets.some(z => !z);
+      const ready = targets.some(z => z && z.enabled !== false && z.lights?.some(id => String(id).trim()));
+      const providerDisabled = t.provider === 'ring' && !config.ringProviderEnabled;
+      const label = t.enabled === false ? 'Disabled' : providerDisabled ? 'Provider off' : missing ? 'Missing zone' : !targets.length ? 'Assign zone' : !ready ? 'No ready zone' : 'Configured';
+      paintBadge(card.querySelector('.hmr-source-badge'), label, t.enabled === false || providerDisabled ? 'secondary' : missing || !ready ? 'warning' : 'success');
       const c = t.provider === 'ring' ? d?.cameras?.find(c => String(c.resourceId) === String(t.device?.resourceId)) : null;
       const provider = t.provider === 'ring' ? 'Ring' : t.provider === 'hue' ? 'Hue' : 'Apple Home';
       const activity = c?.lastMotionAt ? ' · Last motion ' + formatCheckedAt(c.lastMotionAt) : c ? ' · No motion this session' : '';
@@ -1307,13 +1331,14 @@
   function renderDiagnosticSummary(data) {
     const host = $('#ringDiagnosticSummary'), cameras = $('#ringCameraSummary');
     host.replaceChildren(); cameras.replaceChildren();
+    if (!config?.ringProviderEnabled) { host.textContent = 'Direct Ring is disabled in configuration.'; return; }
     if (!freshRing() || !data) { host.textContent = 'No recent runtime snapshot.'; return; }
     const list = data.cameras || [];
     for (const [label, value] of [
-      ['History requests',list.reduce((n,c)=>n+(c.history?.cumulative?.requests ?? c.history?.requests ?? 0),0)],
-      ['API failures',list.reduce((n,c)=>n+(c.history?.cumulative?.failures ?? c.history?.failures ?? 0),0)],
-      ['Recovery attempts',data.recovery?.attempts ?? 0],
-      ['Potentially missed',list.reduce((n,c)=>n+(c.history?.cumulative?.potentialMissed ?? c.history?.potentialMissed ?? 0),0)]
+      ['History requests · cumulative',list.reduce((n,c)=>n+(c.history?.cumulative?.requests ?? c.history?.requests ?? 0),0)],
+      ['API failures · cumulative',list.reduce((n,c)=>n+(c.history?.cumulative?.failures ?? c.history?.failures ?? 0),0)],
+      ['Recovery attempts · session',data.recovery?.attempts ?? 0],
+      ['Potentially missed · cumulative',list.reduce((n,c)=>n+(c.history?.cumulative?.potentialMissed ?? c.history?.potentialMissed ?? 0),0)]
     ]) {
       const tile = document.createElement('div'); tile.className='hmr-tile';
       const caption = document.createElement('div'); caption.className='small text-muted'; caption.textContent=label;
@@ -1475,6 +1500,7 @@
   setInterval(() => {
     if (!initialized || !config || document.hidden) return;
     renderRingConnection();
+    renderOverview();
     if (Date.now() - setupCheckedAt >= 30000) refreshRingSetup();
     refreshRingDiagnostics();
   }, 5000);

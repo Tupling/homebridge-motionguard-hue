@@ -5,7 +5,9 @@
 - Freeze alpha functionality and commit the integrated Ring dependency shrinkwrap.
 - Require strict locked installations, package inclusion checks and cross-platform integrated client export qualification.
 - Keep prerelease publication on the next dist-tag, separate from the stable latest tag.
-- Fresh-install, stable migration, live recovery and extended reliability qualification remain pending.
+- Added stable migration and real Homebridge lifecycle qualification, bounded Ring recovery transitions and token validation, and Hue stream/error hardening.
+- Refined overview and diagnostics into balanced responsive grids, placed configured sources before collapsed discovery, and clarified configuration versus verified runtime status.
+- Initial physical restore and restart recovery passed on the deployed beta; network interruption, extended reliability, and final UI acceptance remain release gates.
 
 ## 0.9.0-alpha.14.3 (development preview)
 
