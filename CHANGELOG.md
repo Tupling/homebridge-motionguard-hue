@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0-alpha.14 (development preview)
+
+- Added graphical Ring setup status and dedicated refresh-token enrollment; existing credentials cannot be overwritten.
+- Added atomic no-clobber enrollment and redacted status tests. No credential returned to the browser or written into plugin config.
+- Added preview setup documentation and official stable-version certification badge.
+- Automatic dependency installation and interactive Ring password/MFA authentication are deliberately not implemented; certification and dependency packaging remain release gates.
+
 ## 0.9.0-alpha.13 (development preview)
 
 - Added bounded direct Ring session recovery for terminal camera subscription failures only; inactive cameras and history mismatches never initiate reconnects.
