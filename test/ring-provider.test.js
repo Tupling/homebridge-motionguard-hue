@@ -104,3 +104,24 @@ test('shutdown during recovery prevents new connection', async () => {
   await recovery;
   assert.equal(connected, false);
 });
+
+test('enrollment is private, status is redacted, and existing tokens cannot be overwritten', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { enroll, ringSetupStatus } = require('../lib/ring-provider');
+  const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'motionguard-'));
+  try {
+    const token = 'test-credential-not-a-real-token';
+    assert.equal(ringSetupStatus(storage).credential, 'missing');
+    enroll(storage, token);
+    const status = ringSetupStatus(storage);
+    assert.equal(status.credential, 'enrolled');
+    assert.equal(status.client, 'missing');
+    assert.equal(JSON.stringify(status).includes(token), false);
+    assert.throws(() => enroll(storage, 'different-test-credential'));
+    const file = path.join(storage, 'motionguard-ring', 'token');
+    assert.equal(fs.readFileSync(file, 'utf8'), token);
+    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  } finally { fs.rmSync(storage, { recursive: true, force: true }); }
+});
