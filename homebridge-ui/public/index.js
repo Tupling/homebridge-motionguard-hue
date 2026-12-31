@@ -1216,7 +1216,12 @@
           ...(camera.history ? [
             'History: ' + camera.history.state + ' · requests: ' + camera.history.requests + ' · failures: ' + camera.history.failures,
             'Window: matched ' + camera.history.matched + ' · potentially missed ' + camera.history.potentialMissed + ' · pending ' + camera.history.pending,
-            'Push IDs identified: ' + camera.history.pushIdentified + ' · unidentified: ' + camera.history.pushUnidentified + ' · repeated IDs: ' + camera.history.repeatedPushIds,
+            ...(camera.history.cumulative ? [
+            'Cumulative (including current window): matched ' + camera.history.cumulative.matched + ' · potentially missed ' + camera.history.cumulative.potentialMissed + ' · unresolved ' + camera.history.cumulative.unresolved,
+            'History age samples: ' + camera.history.cumulative.ageCount + ' · average ' + (camera.history.cumulative.ageAverageMs == null ? 'n/a' : Math.round(camera.history.cumulative.ageAverageMs / 1000) + 's') + ' · P95 upper bucket ' + (camera.history.cumulative.p95UpperMs == null ? 'n/a' : Math.round(camera.history.cumulative.p95UpperMs / 1000) + 's'),
+            'Cumulative requests: ' + camera.history.cumulative.requests + ' · failures: ' + camera.history.cumulative.failures,
+          ] : []),
+          'Push IDs identified: ' + camera.history.pushIdentified + ' · unidentified: ' + camera.history.pushUnidentified + ' · repeated IDs: ' + camera.history.repeatedPushIds,
             'Latest observed history age: ' + (camera.history.latestFirstSeenLagMs == null ? 'None' : Math.round(camera.history.latestFirstSeenLagMs / 1000) + 's') + ' · full pages: ' + camera.history.fullPages,
           ] : []),
           'Last category: ' + (camera.lastCategory || 'None'),
