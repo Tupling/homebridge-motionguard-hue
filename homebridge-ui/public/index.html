@@ -16,10 +16,12 @@
   </div>
 
   <nav class="hmr-tabs mb-3" aria-label="MotionGuard configuration">
-    <button type="button" data-tab="zones" class="btn btn-outline-primary active" aria-pressed="true">Zones</button>
+    <button type="button" data-tab="overview" class="btn btn-outline-primary active" aria-pressed="true">Overview</button>
+    <button type="button" data-tab="zones" class="btn btn-outline-primary" aria-pressed="false">Zones</button>
     <button type="button" data-tab="sources" class="btn btn-outline-primary" aria-pressed="false">Sources</button>
     <button type="button" data-tab="bridge" class="btn btn-outline-primary" aria-pressed="false">Hue Bridge</button>
     <button type="button" data-tab="settings" class="btn btn-outline-primary" aria-pressed="false">Settings</button>
+    <button type="button" data-tab="diagnostics" class="btn btn-outline-primary" aria-pressed="false">Diagnostics</button>
   </nav>
   <div id="legacyBanner" class="alert alert-info d-none">
     <div class="fw-semibold">Legacy Hue Motion Restore configuration detected</div>
@@ -29,6 +31,18 @@
       <button id="convertLegacy" class="btn btn-outline-primary" type="button">Convert to Dynamic Zone</button>
     </div>
   </div>
+
+  <section class="hmr-panel mb-3" data-panel="overview">
+    <h5>System overview</h5>
+    <p class="small text-muted">Your connections and configured lighting at a glance.</p>
+    <div class="hmr-status-grid">
+      <div class="hmr-tile"><div class="hmr-line"><strong>Philips Hue</strong><span id="overviewHueBadge" class="badge text-bg-secondary">Checking</span></div><p id="overviewHueDetail" class="small text-muted mb-2">Local bridge verification</p><button type="button" data-go="bridge" class="btn btn-outline-secondary btn-sm">Manage bridge</button></div>
+      <div class="hmr-tile"><div class="hmr-line"><strong>Ring</strong><span id="overviewRingBadge" class="badge text-bg-secondary">Checking</span></div><p id="overviewRingDetail" class="small text-muted mb-2">Reading local status…</p><button type="button" data-go="sources" class="btn btn-outline-secondary btn-sm">Manage sources</button></div>
+      <div class="hmr-tile"><strong>Lighting zones</strong><div class="hmr-metric" id="overviewZones">—</div><p class="small text-muted mb-2" id="overviewZonesDetail">Configured zones</p><button type="button" data-go="zones" class="btn btn-outline-secondary btn-sm">Manage zones</button></div>
+      <div class="hmr-tile"><strong>Motion sources</strong><div class="hmr-metric" id="overviewSources">—</div><p class="small text-muted mb-2">Configured routes, not verified device availability</p><button type="button" data-go="sources" class="btn btn-outline-secondary btn-sm">Manage sources</button></div>
+    </div>
+    <p id="overviewUpdated" class="small text-muted mt-2">Ring status updates automatically while this window is visible.</p>
+  </section>
 
   <div class="card mb-3 hmr-panel" data-panel="bridge" hidden>
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -79,7 +93,7 @@
     </div>
   </div>
 
-  <div class="card mb-3 hmr-panel" data-panel="zones">
+  <div class="card mb-3 hmr-panel" data-panel="zones" hidden>
     <div class="card-header d-flex justify-content-between align-items-center gap-2">
       <div>
         <div class="fw-semibold">Motion Lighting Zones</div>
@@ -112,10 +126,13 @@
       </div>
       <div class="border rounded p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center gap-2">
-          <strong>Direct Ring setup <span class="badge bg-secondary">Experimental</span></strong>
-          <button id="refreshRingSetup" type="button" class="btn btn-outline-primary btn-sm">Check setup</button>
+          <strong>Ring <span class="small text-muted">Experimental</span></strong>
+          <span id="ringConnectionBadge" class="badge text-bg-secondary" role="status">Checking</span>
         </div>
-        <div id="ringSetupStatus" class="small mt-2" role="status">Check local client and enrollment status.</div>
+        <div id="ringConnectionDetail" class="small text-muted mt-2">Reading local provider status…</div>
+        <details id="ringManage" class="mt-2"><summary>Manage connection</summary>
+        <div id="ringSetupStatus" class="small mt-2" role="status">Reading setup…</div>
+        <button id="refreshRingSetup" type="button" class="btn btn-outline-secondary btn-sm mt-2">Refresh setup</button>
         <div id="ringEnrollment" class="mt-3" hidden>
           <label for="ringEnrollmentToken" class="form-label">Separate Ring refresh token</label>
           <input id="ringEnrollmentToken" class="form-control" type="password" autocomplete="off" spellcheck="false" maxlength="100000">
@@ -123,15 +140,21 @@
           <button id="enrollRingToken" type="button" class="btn btn-primary btn-sm mt-2">Enroll credential</button>
         </div>
         <div class="small mt-2">After enrollment, enable Direct Ring in Settings, save, restart, then discover and assign cameras. Existing tokens cannot be replaced from this screen. <a href="https://github.com/Tupling/homebridge-motionguard-hue/blob/feature/v0.9.0-trigger-routing/README.md#experimental-direct-ring-preview" target="_blank" rel="noopener noreferrer">Setup instructions</a>.</div>
-      </div>
-      <div class="border rounded p-3 mb-3">
-        <strong>Direct Ring diagnostics</strong>
-        <button id="refreshRingDiagnostics" type="button" class="btn btn-outline-primary btn-sm ms-2">Refresh diagnostics</button>
-        <div id="ringDiagnostics" class="small mt-2" role="status">Read the latest runtime snapshot. Refreshes every 10 seconds while Sources is visible. Counters reset when the child bridge restarts. Applied/restored means Hue API writes succeeded, not physical verification.</div>
+        </details>
       </div>
       <div id="triggerRoutes"></div>
     </div>
   </div>
+
+  <section class="hmr-panel mb-3" data-panel="diagnostics" hidden>
+    <div class="hmr-line mb-2"><h5 class="mb-0">Diagnostics</h5><button id="refreshRingDiagnostics" type="button" class="btn btn-outline-secondary btn-sm">Refresh</button></div>
+    <p class="small text-muted">Local provider diagnostics update automatically. History monitoring is read-only.</p>
+    <div id="ringDiagnosticSummary" class="hmr-status-grid mb-3"></div>
+    <div id="ringCameraSummary" class="mb-3"></div>
+    <details id="ringAdvancedDiagnostics" class="hmr-tile"><summary>Advanced technical details</summary>
+      <div id="ringDiagnostics" class="small mt-3">Awaiting runtime snapshot.</div>
+    </details>
+  </section>
 
   <div class="card mb-3 hmr-panel" data-panel="settings" hidden>
     <div class="card-header">
