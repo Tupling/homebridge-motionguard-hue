@@ -206,6 +206,8 @@ class HueMotionRestorePlatform {
       this.ringProvider.effectiveSettings = () => ({ profile: this.homekitProfile(), globalNightOnly: this.settings.nightOnly,
         zones: this.zones.map(zone => ({ zoneId: zone.id, enabled: this.zoneControls(zone).enabled,
           nightOnly: this.zoneEffectiveSettings(zone).nightOnly, paused: this.isZonePaused(zone.id) })) });
+      this.ringProvider.historyEnabled = this.config.ringHistoryReconciliation === true;
+      this.ringProvider.historyCameraIds = new Set(triggers.filter(t => t.provider === 'ring' && t.enabled && t.zoneIds.length).map(t => t.resourceId));
       this.ringProvider.verbose = this.config.debug === true;
       this.ringProvider.start().catch(() => {
         this.ringProvider.stop('startup-failed');
