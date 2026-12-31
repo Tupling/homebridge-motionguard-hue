@@ -1199,6 +1199,12 @@
         (data.updatedAt ? ' · updated ' + formatCheckedAt(data.updatedAt) : '') +
         '. Subscription attachment does not prove cloud push connectivity. Zone dispatch does not prove physical light activation.';
       host.appendChild(summary);
+      if (data.recovery) {
+        const recovery = document.createElement('p');
+        const r = data.recovery;
+        recovery.textContent = 'Recovery: ' + r.state + ' · attempts ' + r.attempts + ' · successes ' + r.successes + ' · failures ' + r.failures + (r.nextAttemptAt ? ' · next ' + formatCheckedAt(r.nextAttemptAt) : '') + (r.lastReason ? ' · reason ' + r.lastReason : '') + '. Quiet cameras do not trigger recovery.';
+        host.appendChild(recovery);
+      }
       const historySummary = document.createElement('p');
       historySummary.textContent = 'History reconciliation: ' + (data.historyState || 'unavailable') + '. Read-only; never triggers lighting. Counts compare a rolling 30-minute window.';
       host.appendChild(historySummary);
