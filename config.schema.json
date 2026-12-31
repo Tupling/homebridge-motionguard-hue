@@ -3,7 +3,7 @@
   "pluginType": "platform",
   "singular": true,
   "customUi": true,
-  "headerDisplay": "### MotionGuard for Hue v0.9.0-alpha.11.1 — Configuration Synchronization",
+  "headerDisplay": "### MotionGuard for Hue v0.9.0-alpha.12 — Passive Ring Reconciliation",
   "footerDisplay": "Existing zones without Motion Color Mode keep Bright White for backwards compatibility. Set Preserve Existing Color for a green-at-sunset automation. Apple Home accessories remain unchanged.",
   "x-branding": {
     "imagePath": "branding/banner.png",
@@ -366,6 +366,12 @@
         "type": "boolean",
         "default": false,
         "description": "Requires separate local enrollment and optional pinned Ring client. Never reuse another plugin's token."
+      },
+      "ringHistoryReconciliation": {
+        "title": "Observe Ring event history",
+        "type": "boolean",
+        "default": false,
+        "description": "Opt-in passive comparison of recorded motion events and push notifications. Never triggers lighting."
       }
     }
   },
