@@ -4,6 +4,10 @@
   let config = null;
   let syncTimer = null;
   let initialized = false;
+  let latestRing = null;
+  let latestSetup = null;
+  const openSources = new Set();
+  let discoveredSources = [];
   let discoveredLights = [];
   let discoveredFixtures = [];
   let bridgeHealth = {
@@ -15,6 +19,26 @@
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+  function confirmInline(button, message, action) {
+    const existing = (button.closest('.hmr-zone') || button.parentElement).querySelector('.hmr-confirm');
+    if (existing) { existing.remove(); return; }
+    const box = document.createElement('div');
+    box.className = 'hmr-confirm alert alert-warning mt-2';
+    const text = document.createElement('div');
+    text.textContent = message;
+    const yes = document.createElement('button');
+    yes.type = 'button'; yes.className = 'btn btn-danger btn-sm me-2 mt-2'; yes.textContent = 'Confirm deletion';
+    const no = document.createElement('button');
+    no.type = 'button'; no.className = 'btn btn-secondary btn-sm mt-2'; no.textContent = 'Cancel';
+    yes.addEventListener('click', () => { box.remove(); action(); });
+    no.addEventListener('click', () => box.remove());
+    box.append(text, yes, no);
+    const header = button.closest('.hmr-zone-head');
+    if (header) header.insertAdjacentElement('afterend', box);
+    else button.parentElement.appendChild(box);
+    window.homebridge?.fixScrollHeight?.();
+  }
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -48,12 +72,14 @@
     if (next.nightOnly !== undefined) next.nightOnly = Boolean(next.nightOnly);
     if (next.protectManualChanges !== undefined) next.protectManualChanges = Boolean(next.protectManualChanges);
     if (next.securityMode !== undefined && !['normal', 'night', 'away', 'party'].includes(next.securityMode)) delete next.securityMode;
-    if (next.homekitProfile !== undefined && !['minimal', 'standard', 'advanced'].includes(next.homekitProfile)) delete next.homekitProfile;
+    if (next.homekitProfile !== undefined && !['compact', 'minimal', 'standard', 'advanced'].includes(next.homekitProfile)) delete next.homekitProfile;
     if (next.pauseDurationMinutes !== undefined) next.pauseDurationMinutes = Number(next.pauseDurationMinutes);
     next.maxOverrideSeconds = Number(next.maxOverrideSeconds || 600);
     delete next.directRingEnabled;
     delete next.directRingDebug;
     delete next.ringRefreshToken;
+    next.ringProviderEnabled = next.ringProviderEnabled === true;
+    next.ringHistoryReconciliation = next.ringHistoryReconciliation === true;
     next.performanceLogging = next.performanceLogging !== false;
     next.debug = Boolean(next.debug);
 
@@ -102,17 +128,91 @@
     zones.forEach((zone, index) => { zone.primary = index === primaryIndex; });
   }
 
-  function scheduleSync() {
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(syncConfig, 180);
+  let configRevision = 0;
+  let persistedRevision = 0;
+  let savingConfig = false;
+  let credentialReview = false;
+  const credentialKeys = new Set(['bridgeHost', 'bridgeId', 'certificateFingerprint', 'hueApplicationKey']);
+  const openZones = new Set();
+
+  function setSyncStatus(message) {
+    const status = $('#configSyncStatus');
+    if (status) status.textContent = message;
   }
 
-  async function syncConfig() {
+  function scheduleSync(immediate = false) {
+    renderOverview();
+    renderRingConnection();
+    updateSourceSummaries();
+    updateZoneSummaries();
+    configRevision++;
+    window.homebridge.disableSaveButton?.();
+    clearTimeout(syncTimer);
+    if (credentialReview) {
+      setSyncStatus('Bridge connection changes pending. Review and click Save now / Retry.');
+      return;
+    }
+    setSyncStatus('Unsaved changes · saving automatically…');
+    syncTimer = setTimeout(() => saveMotionGuardConfig(false), immediate ? 0 : 750);
+  }
+
+  async function saveMotionGuardConfig(explicit = false) {
+    if (!config || savingConfig || (credentialReview && !explicit)) return;
+    clearTimeout(syncTimer);
+    savingConfig = true;
+    if (explicit) credentialReview = false;
+    const button = $('#saveMotionGuardConfig');
+    button.disabled = true;
+    window.homebridge.disableSaveButton?.();
+    setSyncStatus('Saving changes…');
+    let failed = false;
     try {
-      await window.homebridge.updatePluginConfig([config]);
-      window.homebridge.enableSaveButton();
+      do {
+        const revision = configRevision;
+        const snapshot = clone(config);
+        // Materialize the displayed defaults when the Homebridge UI owns settings.
+        if (['compact', 'minimal'].includes(snapshot.homekitProfile)) {
+          for (const [key, value] of Object.entries({ brightness: 100, colorTemperature: 200, delaySeconds: 90,
+            nightOnly: false, protectManualChanges: true, securityMode: 'normal', pauseDurationMinutes: 60 })) {
+            if (snapshot[key] === undefined) snapshot[key] = value;
+          }
+        }
+        await window.homebridge.updatePluginConfig([snapshot]);
+        if (credentialReview || revision !== configRevision) {
+          if (credentialReview) break;
+          continue;
+        }
+        await window.homebridge.savePluginConfig();
+        persistedRevision = revision;
+      } while (!credentialReview && persistedRevision !== configRevision);
+      if (credentialReview) setSyncStatus('Bridge connection changes pending. Review and click Save now / Retry.');
+      else setSyncStatus('All changes saved · restart child bridge to apply.');
     } catch (error) {
-      window.homebridge.toast.error(error.message || String(error), 'Could not update configuration');
+      failed = true;
+      setSyncStatus('Save failed · click Save now / Retry before closing.');
+      window.homebridge.toast.error(error.message || String(error), 'Could not save configuration');
+    } finally {
+      savingConfig = false;
+      button.disabled = false;
+      if (!failed && !credentialReview && persistedRevision !== configRevision) {
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(() => saveMotionGuardConfig(false), 750);
+      }
+    }
+  }
+
+  function selectTab(name) {
+    $$('.hmr-panel').forEach(panel => { panel.hidden = panel.dataset.panel !== name; });
+    $$('[data-tab]').forEach(button => {
+      const active = button.dataset.tab === name;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    window.homebridge.fixScrollHeight?.();
+    if (config && ['overview','sources','diagnostics'].includes(name)) {
+      renderOverview();
+      refreshRingSetup();
+      refreshRingDiagnostics();
     }
   }
 
@@ -120,7 +220,7 @@
     $$('.config-field').forEach((field) => {
       const key = field.dataset.key;
       const value = config[key];
-      if (field.dataset.boolean === 'true') {
+      if (field.type === 'checkbox' || field.dataset.boolean === 'true') {
         field.checked = value === undefined
           ? field.dataset.defaultBoolean === 'true'
           : Boolean(value);
@@ -131,8 +231,10 @@
   }
 
   function readBasicField(field) {
+    if (!config || !initialized) return;
     const key = field.dataset.key;
-    if (field.dataset.boolean === 'true') {
+    if (credentialKeys.has(key)) credentialReview = true;
+    if (field.type === 'checkbox' || field.dataset.boolean === 'true') {
       config[key] = field.checked;
     } else if (field.dataset.number === 'true') {
       if (field.value === '') delete config[key];
@@ -242,6 +344,7 @@
   }
 
   function renderBridgeHealth() {
+    renderOverview();
     const dot = $('#healthDot');
     const title = $('#healthTitle');
     const badge = $('#healthBadge');
@@ -440,7 +543,7 @@
     const settings = serviceSettings(zone, light.id);
     const details = document.createElement('details');
     details.className = 'hmr-service-override mt-2';
-    details.open = Object.keys(settings).length > 0;
+    details.open = false;
     details.innerHTML = `
       <summary class="small fw-semibold">Individual motion override</summary>
       <div class="small text-muted mt-1 mb-2">Leave blank to inherit the zone setting. This lets each light service of a multi-zone fixture use a different motion state.</div>
@@ -499,7 +602,8 @@
       entire.indeterminate = selectedCount > 0 && selectedCount < services.length;
       entire.addEventListener('change', () => {
         services.forEach((light) => setZoneLightSelected(zone, light, entire.checked));
-        scheduleSync();
+        openZones.delete(zone.id);
+        scheduleSync(true);
         renderZones();
       });
     }
@@ -549,19 +653,148 @@
     return card;
   }
 
+  const inventoryOpen = new Set();
+  const inventoryQueries = new Map();
+
   function renderLights(zone, container) {
-    container.innerHTML = '';
+    container.replaceChildren();
     ensureLightSettings(zone);
 
     if (discoveredLights.length) {
-      const picker = document.createElement('div');
-      picker.className = 'hmr-fixture-grid';
-      const fixtures = discoveredFixtures.length
-        ? discoveredFixtures
-        : discoveredLights.map((light) => ({ id: light.ownerId || light.id, name: light.name || light.id, product: {}, lightServices: [light] }));
-      fixtures.forEach((fixture) => picker.appendChild(renderFixture(zone, fixture)));
-      container.appendChild(picker);
-
+      const fixtures = discoveredFixtures.length ? discoveredFixtures :
+        discoveredLights.map(light => ({ id: light.ownerId || light.id, name: light.name || light.id, product: {}, lightServices: [light] }));
+      const assigned = discoveredLights.filter(light => zoneHasLight(zone, light));
+      const heading = document.createElement('div');
+      heading.className = 'hmr-assigned-heading';
+      const title = document.createElement('strong');
+      title.textContent = 'Assigned lights (' + assigned.length + ')';
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'btn btn-outline-primary btn-sm';
+      add.textContent = inventoryOpen.has(zone.id) ? 'Close inventory' : '+ Add lights';
+      heading.append(title, add);
+      container.appendChild(heading);
+      const list = document.createElement('div');
+      list.className = 'hmr-assigned-list';
+      if (!assigned.length) {
+        const empty = document.createElement('p');
+        empty.className = 'small text-muted mb-2';
+        empty.textContent = 'No discovered lights assigned. Add lights to build this zone.';
+        list.appendChild(empty);
+      }
+      function refresh() {
+        renderLights(zone, container);
+        const summary = container.closest('.hmr-zone')?.querySelector('.hmr-zone-summary');
+        if (summary) summary.textContent = (zone.lights || []).filter(Boolean).length + ' light service(s)';
+        window.homebridge.fixScrollHeight?.();
+      }
+      function changeLight(light, selected) {
+        setZoneLightSelected(zone, light, selected);
+        scheduleSync();
+        refresh();
+      }
+      for (const light of assigned) {
+        const fixture = fixtures.find(f => (f.lightServices || []).some(service => service.id === light.id));
+        const row = document.createElement('div');
+        row.className = 'hmr-assigned-row';
+        const head = document.createElement('div');
+        head.className = 'hmr-assigned-main';
+        const info = document.createElement('div');
+        info.className = 'hmr-device-label';
+        const name = document.createElement('strong');
+        name.textContent = light.serviceName || light.name || fixture?.name || 'Hue light';
+        const type = document.createElement('small');
+        type.textContent = [fixture?.name !== name.textContent ? fixture?.name : '', fixture?.product?.productName || fixture?.archetype].filter(Boolean).join(' · ');
+        info.append(name, type);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn btn-outline-danger btn-sm';
+        remove.textContent = 'Remove';
+        remove.addEventListener('click', () => changeLight(light, false));
+        head.append(info, remove);
+        row.appendChild(head);
+        renderServiceOverride(zone, light, row);
+        const technical = document.createElement('details');
+        technical.className = 'hmr-technical';
+        const label = document.createElement('summary');
+        label.textContent = 'Device details';
+        const data = document.createElement('div');
+        data.textContent = [fixture?.product?.modelId, ...featureLabels(light), light.id].filter(Boolean).join(' · ');
+        technical.append(label, data);
+        row.appendChild(technical);
+        list.appendChild(row);
+      }
+      container.appendChild(list);
+      add.addEventListener('click', () => {
+        if (inventoryOpen.has(zone.id)) inventoryOpen.delete(zone.id);
+        else inventoryOpen.add(zone.id);
+        refresh();
+      });
+      if (inventoryOpen.has(zone.id)) {
+        const panel = document.createElement('div');
+        panel.className = 'hmr-inventory';
+        const search = document.createElement('input');
+        search.type = 'search';
+        search.className = 'form-control form-control-sm mb-2';
+        search.placeholder = 'Search lights by name or model';
+        search.setAttribute('aria-label', 'Search available lights');
+        search.value = inventoryQueries.get(zone.id) || '';
+        const results = document.createElement('div');
+        results.className = 'hmr-inventory-results';
+        const count = document.createElement('div');
+        count.className = 'small text-muted mb-2';
+        function filterInventory() {
+          const query = search.value.trim().toLowerCase();
+          inventoryQueries.set(zone.id, search.value);
+          results.replaceChildren();
+          let visible = 0;
+          for (const fixture of fixtures) {
+            const services = (fixture.lightServices || []).filter(light => !zoneHasLight(zone, light));
+            const matching = services.filter(light => [fixture.name, fixture.product?.productName, fixture.product?.modelId, light.name, light.serviceName].filter(Boolean).join(' ').toLowerCase().includes(query));
+            if (!matching.length) continue;
+            visible += matching.length;
+            const group = document.createElement('div');
+            group.className = 'hmr-inventory-group';
+            const title = document.createElement('div');
+            title.className = 'hmr-inventory-row';
+            const name = document.createElement('strong');
+            name.textContent = fixture.name || 'Hue fixture';
+            title.appendChild(name);
+            if ((fixture.lightServices || []).length > 1) {
+              const all = document.createElement('button');
+              all.type = 'button';
+              all.className = 'btn btn-outline-primary btn-sm';
+              all.textContent = 'Add entire fixture';
+              all.addEventListener('click', () => {
+                services.forEach(light => setZoneLightSelected(zone, light, true));
+                scheduleSync(); refresh();
+              });
+              title.appendChild(all);
+            }
+            group.appendChild(title);
+            for (const light of matching) {
+              const row = document.createElement('div');
+              row.className = 'hmr-inventory-row';
+              const label = document.createElement('span');
+              label.textContent = [light.serviceName || light.name || 'Light service', fixture.product?.productName].filter(Boolean).join(' · ');
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'btn btn-outline-primary btn-sm';
+              button.textContent = 'Add';
+              button.addEventListener('click', () => changeLight(light, true));
+              row.append(label, button);
+              group.appendChild(row);
+            }
+            results.appendChild(group);
+          }
+          count.textContent = visible + ' available light service(s)';
+          if (!visible) results.textContent = 'No matching unassigned lights.';
+        }
+        search.addEventListener('input', filterInventory);
+        panel.append(search, count, results);
+        container.appendChild(panel);
+        filterInventory();
+      }
       const unresolved = unresolvedEntries(zone);
       const details = document.createElement('details');
       details.className = 'hmr-manual-details';
@@ -604,33 +837,42 @@
     container.appendChild(add);
   }
 
+  function updateZoneSummaries() {
+    for (const card of $$('.hmr-zone[data-zone-id]')) {
+      const z = (config?.zones || []).find(zone => zone.id === card.dataset.zoneId);
+      if (!z) continue;
+      const count = (z.lights || []).filter(id => String(id).trim()).length;
+      const delay = z.delaySeconds ?? config.delaySeconds ?? 90;
+      const mode = z.colorMode === 'preserve' ? 'Preserve color' : 'Bright white';
+      $('.hmr-zone-summary', card).textContent = count + (count === 1 ? ' light service' : ' light services') + ' · ' + mode + ' · Restore delay ' + delay + 's';
+      const sources = (config.triggers || []).filter(t => (t.zoneIds || []).includes(z.id));
+      $('.hmr-zone-source-summary', card).textContent = sources.length
+        ? 'Motion: ' + sources.map(t => (t.name || 'Unnamed source') + (t.enabled === false ? ' (disabled)' : '')).join(', ')
+        : 'No assigned source route · direct zone trigger available';
+    }
+  }
+
   function renderZone(zone, index) {
     const el = document.createElement('div');
     el.className = 'hmr-zone';
     el.dataset.disabled = String(!zone.enabled);
+    el.dataset.zoneId = zone.id;
     el.innerHTML = `
-      <div class="hmr-zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="hmr-zone-head">
+        <div class="hmr-line">
           <strong class="zone-title"></strong>
           <span class="badge zone-state"></span>
-          <span class="badge text-bg-info legacy-badge d-none">Existing Pulse</span>
-          <span class="badge text-bg-secondary primary-badge d-none">Default Test Zone</span>
         </div>
-        <div class="d-flex gap-1 hmr-drag-buttons">
-          <button class="btn btn-outline-secondary btn-sm move-up" type="button" title="Move up">↑</button>
-          <button class="btn btn-outline-secondary btn-sm move-down" type="button" title="Move down">↓</button>
-          <button class="btn btn-outline-danger btn-sm delete-zone" type="button">Delete</button>
-        </div>
+        <div class="hmr-zone-summary mt-2"></div>
+        <div class="hmr-zone-source-summary small text-muted mt-1"></div>
+        <div class="hmr-zone-actions"></div>
       </div>
       <div class="hmr-zone-body">
         <div class="row g-3 mb-3">
-          <div class="col-md-7">
-            <label class="form-label">Zone Name</label>
-            <input class="form-control zone-name" type="text">
-          </div>
-          <div class="col-md-5">
-            <label class="form-label">Stable Zone ID</label>
-            <div class="form-control-plaintext font-monospace hmr-zone-id"></div>
+          <div class="col-12">
+            <label class="form-label w-100">Zone name
+              <input class="form-control zone-name mt-1" type="text">
+            </label>
           </div>
         </div>
         <div class="d-flex flex-wrap gap-4 mb-2">
@@ -638,26 +880,34 @@
             <input class="form-check-input zone-enabled" type="checkbox">
             <label class="form-check-label">Enabled</label>
           </div>
-          <div class="form-check">
-            <input class="form-check-input zone-primary" type="radio" name="primaryZone">
-            <label class="form-check-label">Primary Zone</label>
-          </div>
         </div>
-        <div class="text-muted hmr-zone-services mb-3">Apple Home accessory: MotionGuard - ${zone.name || 'Zone'} · services depend on Apple Home Exposure profile</div>
         <div class="hmr-muted-box mb-3">
           <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
             <div>
               <div class="fw-semibold">Hue Lights</div>
-              <div class="small text-muted">${discoveredLights.length ? 'Select entire fixtures or individual light services. Multi-zone fixtures are grouped automatically. Stable v2 service UUIDs are saved.' : 'Discover the bridge to pick fixtures/light services, or use manual identifiers.'}</div>
+              <div class="small text-muted">${discoveredLights.length ? 'Manage assigned lights or search the available inventory.' : 'Discover the bridge to pick fixtures/light services, or use manual identifiers.'}</div>
             </div>
             ${discoveredLights.length ? `<span class="badge text-bg-secondary">${discoveredFixtures.length || discoveredLights.length} fixture(s) · ${discoveredLights.length} service(s)</span>` : ''}
           </div>
           <div class="lights-list"></div>
         </div>
         <details>
-          <summary class="fw-semibold mb-2">Per-zone overrides</summary>
+          <summary class="fw-semibold mb-2">Motion behavior & overrides</summary>
           <div class="hmr-option-grid overrides"></div>
         </details>
+        <details class="hmr-zone-advanced mt-3">
+          <summary class="fw-semibold">Advanced &amp; compatibility</summary>
+          <div class="small text-muted mt-2">These settings preserve existing Apple Home behavior. List order is not motion priority.</div>
+          <div class="form-check mt-2">
+            <label><input class="form-check-input zone-primary" type="radio" name="primaryZone"> Shared settings controller</label>
+          </div>
+          <div class="small text-muted">Used for shared controller settings, not trigger priority.</div>
+          <div class="mt-2"><span class="badge text-bg-secondary legacy-badge d-none">Preserves original Apple Home trigger</span> <span class="badge text-bg-secondary primary-badge d-none">Shared settings controller</span></div>
+          <div class="small mt-2">Stable zone ID: <span class="font-monospace hmr-zone-id"></span></div>
+          <div class="small text-muted hmr-zone-services mt-1">Apple Home services depend on the selected exposure profile.</div>
+          <div class="hmr-line mt-3"><span class="small">List order</span><div class="hmr-drag-buttons"><button class="btn btn-outline-secondary btn-sm move-up" type="button">Move up</button><button class="btn btn-outline-secondary btn-sm move-down" type="button">Move down</button></div></div>
+        </details>
+        <div class="hmr-zone-danger mt-3"><button class="btn btn-outline-danger btn-sm delete-zone" type="button">Remove zone</button></div>
       </div>
     `;
 
@@ -693,6 +943,8 @@
       scheduleSync();
     });
 
+    $('.move-up', el).hidden = config.zones.length < 2;
+    $('.move-down', el).hidden = config.zones.length < 2;
     $('.move-up', el).disabled = index === 0;
     $('.move-down', el).disabled = index === config.zones.length - 1;
     $('.move-up', el).addEventListener('click', () => {
@@ -710,13 +962,35 @@
       const warning = zone.legacyTrigger
         ? `Delete ${zone.name}? This zone owns the existing legacy Ring Motion Pulse accessory. Its HomeKit automation will be removed after restart.`
         : `Delete ${zone.name}? Its MotionGuard zone accessory and Apple Home services will be removed after restart.`;
-      if (!window.confirm(warning)) return;
-      config.zones.splice(index, 1);
-      ensureSinglePrimary(config.zones);
-      renderZones();
-      scheduleSync();
+      confirmInline($('.delete-zone', el), warning + ' Existing source routes to this zone will also be removed.', () => {
+        config.zones = config.zones.filter(z => z.id !== zone.id);
+        for (const trigger of config.triggers || []) {
+          trigger.zoneIds = (trigger.zoneIds || []).filter(id => id !== zone.id);
+        }
+        ensureSinglePrimary(config.zones);
+        scheduleSync();
+        renderZones();
+      });
     });
 
+    const body = $('.hmr-zone-body', el);
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'btn btn-outline-primary btn-sm hmr-zone-toggle';
+    toggle.classList.add('hmr-accent-action');
+    function refreshOpen() {
+      const expanded = openZones.has(zone.id);
+      body.hidden = !expanded;
+      toggle.textContent = expanded ? 'Collapse' : 'Configure';
+      toggle.setAttribute('aria-expanded', String(expanded));
+    }
+    toggle.addEventListener('click', () => {
+      if (openZones.has(zone.id)) openZones.delete(zone.id); else openZones.add(zone.id);
+      refreshOpen();
+      window.homebridge.fixScrollHeight?.();
+    });
+    $('.hmr-zone-actions', el).append(toggle);
+    refreshOpen();
     renderLights(zone, $('.lights-list', el));
 
     const overrides = $('.overrides', el);
@@ -761,6 +1035,104 @@
       : 'Complete the Hue Bridge security fields, then use Discover / Refresh Lights to populate light pickers.';
   }
 
+  function renderTriggers() {
+    const host = $('#triggerRoutes');
+    if (!host) return;
+    host.replaceChildren();
+    if (!Array.isArray(config.triggers)) config.triggers = [];
+    const zones = config.zones || [];
+    for (const trigger of config.triggers) {
+      const card = document.createElement('details');
+      card.className = 'hmr-tile hmr-source-card mb-2';
+      card.dataset.sourceId = trigger.id;
+      card.open = openSources.has(trigger.id);
+      const summary = document.createElement('summary');
+      summary.className = 'hmr-source-summary';
+      const title = document.createElement('div');
+      title.className = 'hmr-line';
+      const sourceName = document.createElement('strong');
+      sourceName.className = 'hmr-source-name';
+      const badge = document.createElement('span');
+      badge.className = 'badge hmr-source-badge text-bg-secondary';
+      title.append(sourceName, badge);
+      const caption = document.createElement('div');
+      caption.className = 'small text-muted hmr-source-caption';
+      summary.append(title, caption);
+      card.appendChild(summary);
+      card.addEventListener('toggle', () => { if (card.open) openSources.add(trigger.id); else openSources.delete(trigger.id); window.homebridge.fixScrollHeight?.(); });
+      const label = document.createElement('label');
+      label.className = 'form-label d-block mt-3';
+      label.textContent = 'Source name';
+      const name = document.createElement('input');
+      name.className = 'form-control mb-2';
+      name.value = trigger.name;
+      name.addEventListener('input', () => { trigger.name = name.value; scheduleSync(); });
+      label.appendChild(name);
+      card.appendChild(label);
+      if (trigger.device) {
+        const info = document.createElement('p');
+        info.className = 'small text-muted';
+        info.textContent = [trigger.device.name, trigger.device.serviceName, trigger.device.plugin, trigger.device.bridge, trigger.device.event, (trigger.provider === 'ring' ? 'Experimental direct Ring route · live event not verified' : trigger.provider === 'hue' ? 'Direct event route · live event not verified' : 'Apple Home automation required · live event not verified')].filter(Boolean).join(' · ');
+        card.appendChild(info);
+      }
+      const checkbox = (caption, checked, change) => {
+        const row = document.createElement('label');
+        row.className = 'd-block mb-1';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.className = 'form-check-input me-2';
+        input.checked = checked;
+        input.addEventListener('change', () => { change(input.checked); scheduleSync(); });
+        row.append(input, document.createTextNode(caption));
+        card.appendChild(row);
+      };
+      checkbox('Enabled', trigger.enabled !== false, value => { trigger.enabled = value; });
+      const heading = document.createElement('div');
+      heading.className = 'fw-semibold mt-2';
+      heading.textContent = 'Target zones';
+      card.appendChild(heading);
+      for (const zone of zones) {
+        checkbox(zone.name, (trigger.zoneIds || []).includes(zone.id), checked => {
+          const ids = new Set(trigger.zoneIds || []);
+          if (checked) ids.add(zone.id); else ids.delete(zone.id);
+          trigger.zoneIds = [...ids];
+        });
+      }
+      const missing = (trigger.zoneIds || []).filter(id => !zones.some(z => z.id === id));
+      if (missing.length) {
+        const warning = document.createElement('div');
+        warning.className = 'text-danger small';
+        warning.textContent = 'Missing target zones. Remove the stale targets before restarting.';
+        card.appendChild(warning);
+        const repair = document.createElement('button');
+        repair.type = 'button';
+        repair.className = 'btn btn-outline-warning btn-sm';
+        repair.textContent = 'Remove missing targets';
+        repair.addEventListener('click', () => {
+          trigger.zoneIds = (trigger.zoneIds || []).filter(id => !missing.includes(id));
+          renderTriggers(); scheduleSync();
+        });
+        card.appendChild(repair);
+      }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-outline-danger btn-sm mt-2';
+      remove.textContent = 'Remove source';
+      remove.addEventListener('click', () => {
+        confirmInline(remove, 'Remove this source and its route after restart? Any associated Apple Home switch will also be removed.', () => {
+          config.triggers = config.triggers.filter(t => t !== trigger);
+          scheduleSync(); renderTriggers();
+        });
+      });
+      card.appendChild(remove);
+      host.appendChild(card);
+    }
+    $('#addTrigger').disabled = !zones.length;
+    updateSourcePicker();
+    updateSourceSummaries();
+    renderOverview();
+  }
+
   function renderZones() {
     const host = $('#zones');
     host.innerHTML = '';
@@ -769,6 +1141,8 @@
     zones.forEach((zone, index) => host.appendChild(renderZone(zone, index)));
     renderLegacyBanner();
     renderDiscoveryHint();
+    renderTriggers();
+    updateZoneSummaries();
     window.homebridge.fixScrollHeight?.();
   }
 
@@ -782,10 +1156,15 @@
       const version = window.homebridge.plugin?.installedVersion;
       if (version) $('#versionBadge').textContent = `v${version}`;
       setBasicFields();
+      selectTab('overview');
       renderBridgeHealth();
       renderZones();
       renderLegacyBanner();
-      window.homebridge.enableSaveButton();
+      $('#saveMotionGuardConfig').disabled = false;
+      window.homebridge.disableSaveButton?.();
+      setSyncStatus('Ready · changes autosave.');
+      refreshRingSetup();
+      refreshRingDiagnostics();
     } catch (error) {
       window.homebridge.toast.error(error.message || String(error), 'MotionGuard for Hue UI failed to load');
     } finally {
@@ -813,7 +1192,314 @@
     $('#toggleKey').textContent = show ? 'Hide' : 'Show';
   });
 
+  $('#saveMotionGuardConfig').addEventListener('click', () => saveMotionGuardConfig(true));
+  $$('[data-tab]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
+  $$('[data-go]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.go)));
   $('#discoverLights').addEventListener('click', () => discoverHueLights({ quiet: false }));
+
+  function updateSourcePicker() {
+    const picker = $('#sourcePicker');
+    if (!picker) return;
+    const previous = picker.value;
+    picker.replaceChildren(new Option('Select a discovered service', ''));
+    const used = new Set((config?.triggers || []).map(t => t.device?.id));
+    for (const device of discoveredSources) {
+      const option = new Option([device.name, device.serviceName, device.event, device.plugin, device.bridge].filter(Boolean).join(' · '), device.id);
+      option.disabled = used.has(device.id);
+      picker.add(option);
+    }
+    if ([...picker.options].some(o => o.value === previous && !o.disabled)) picker.value = previous;
+    picker.disabled = !discoveredSources.length;
+    $('#addDiscoveredSource').disabled = !picker.value || !(config?.zones || []).length;
+  }
+  $('#sourcePicker').addEventListener('change', () => {
+    $('#addDiscoveredSource').disabled = !$('#sourcePicker').value || !(config?.zones || []).length;
+  });
+  $('#discoverSources').addEventListener('click', async () => {
+    const button = $('#discoverSources');
+    const status = $('#sourceDiscoveryStatus');
+    button.disabled = true;
+    status.textContent = 'Reading local cached accessories…';
+    try {
+      let timeout;
+      const result = await Promise.race([
+        window.homebridge.request('/discover-sources', { ...(bridgeCredentialsReady() ? bridgePayload() : {}), ringProviderEnabled: config.ringProviderEnabled === true }),
+        new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Discovery request timed out after 15 seconds')), 15000); })
+      ]).finally(() => clearTimeout(timeout));
+      discoveredSources = result.devices || [];
+      status.textContent = discoveredSources.length + ' source services found. ' +
+        (result.skipped ? result.skipped + ' cache file(s) unreadable. ' : '') +
+        'Inventory only; availability and event delivery are not verified.' + (result.hueWarning ? ' Hue discovery: ' + result.hueWarning : '');
+    } catch (error) {
+      discoveredSources = [];
+      status.textContent = 'Accessory discovery failed: ' + String(error?.message || error).slice(0, 250) + '. Manual sources remain supported.';
+    } finally { button.disabled = false; updateSourcePicker(); }
+  });
+
+  function freshRing() {
+    if (!latestRing || latestRing.stale || Date.now() - runtimeCheckedAt > 45000) return null;
+    const age = Date.now() - Date.parse(latestRing.updatedAt);
+    return Number.isFinite(age) && age >= -5000 && age <= 45000 ? latestRing : null;
+  }
+  function paintBadge(node, label, tone) {
+    node.textContent = label;
+    node.className = 'badge text-bg-' + tone + (node.classList.contains('hmr-source-badge') ? ' hmr-source-badge' : '');
+  }
+  function ringConnection() {
+    const s = latestSetup;
+    const d = freshRing();
+    if (!config?.ringProviderEnabled) return ['Disabled', 'secondary', 'Direct Ring is disabled in configuration. Save and restart to apply changes.'];
+    if (!s || Date.now() - setupCheckedAt > 60000) return ['Checking / unknown','secondary','Local setup status is unavailable or being refreshed.'];
+    if (s.client !== 'installed') return ['Setup required','warning','Supported Ring client required. See Manage connection.'];
+    if (s.credential === 'missing') return ['Not enrolled','warning','Enroll a dedicated credential under Manage connection.'];
+    if (s.credential !== 'enrolled') return ['Credential issue','danger','Local credential cannot be read or is invalid.'];
+    if (!d) return ['Unknown','secondary','Runtime snapshot is missing or stale.'];
+    if (d.recovery?.state === 'recovering' || d.recovery?.state === 'backoff') return ['Recovering','warning','Automatic recovery is underway or scheduled.'];
+    if (d.state === 'starting') return ['Connecting','warning','Provider is initializing.'];
+    if (d.historyState === 'auth-suspended') return ['Authentication issue','danger','Ring history authentication was rejected; check provider setup.'];
+    if (d.state === 'degraded' || d.recovery?.state === 'suspended' || d.historyState === 'backoff') return ['Degraded','warning','Check diagnostics for subscription or history issues.'];
+    if (d.state !== 'discovered') return ['Stopped / error','danger','Provider state: ' + d.state + '. Check logs or restart after review.'];
+    const cameras = d.cameras || [];
+    if (!cameras.length || cameras.some(c => c.subscription !== 'attached')) return ['Check devices','warning','No cameras discovered or a subscription is not attached.'];
+    const recentApi = cameras.some(c => {
+      const age = Date.now() - Date.parse(c.history?.lastSuccessAt);
+      return Number.isFinite(age) && age >= -5000 && age <= 180000;
+    });
+    return recentApi
+      ? ['Connected','success', cameras.length + ' cameras · recent Ring history API success; push delivery not guaranteed.']
+      : ['Ready','secondary', cameras.length + ' cameras · subscriptions attached; current cloud connectivity unverified.'];
+  }
+  function renderRingConnection() {
+    const [label,tone,detail] = ringConnection();
+    paintBadge($('#ringConnectionBadge'),label,tone);
+    paintBadge($('#overviewRingBadge'),label,tone);
+    $('#ringConnectionDetail').textContent = detail;
+    $('#overviewRingDetail').textContent = detail;
+    $('#overviewUpdated').textContent = latestRing?.updatedAt ? 'Ring snapshot: ' + formatCheckedAt(latestRing.updatedAt) + ' · automatic local refresh' : 'Waiting for runtime status.';
+  }
+  function renderOverview() {
+    if (!config) return;
+    const zones = config.zones || [];
+    $('#overviewZones').textContent = zones.length;
+    $('#overviewZonesDetail').textContent = zones.filter(z => z.enabled !== false).length + ' configured enabled';
+    $('#overviewSources').textContent = (config.triggers || []).length;
+    const age = Date.now() - Date.parse(bridgeHealth.checkedAt);
+    const online = bridgeHealth.state === 'online';
+    const checked = Number.isFinite(age) && age >= -5000 && age < 120000;
+    paintBadge($('#overviewHueBadge'), online ? (checked ? 'Verified' : 'Last check OK') : bridgeHealth.state === 'offline' ? 'Check failed' : 'Not checked', online && checked ? 'success' : bridgeHealth.state === 'offline' ? 'danger' : 'secondary');
+    $('#overviewHueDetail').textContent = online ? (bridgeHealth.lightCount ?? discoveredLights.length) + ' light services · last checked ' + formatCheckedAt(bridgeHealth.checkedAt) : 'Bridge verification on opening or discovery.';
+  }
+  function updateSourceSummaries() {
+    const d = freshRing();
+    for (const card of $$('.hmr-source-card')) {
+      const t = (config?.triggers || []).find(t => t.id === card.dataset.sourceId);
+      if (!t) continue;
+      const zones = (t.zoneIds || []).map(id => (config.zones || []).find(z => z.id === id)?.name || 'Missing zone');
+      card.querySelector('.hmr-source-name').textContent = t.name || 'Motion source';
+      const label = t.enabled === false ? 'Disabled' : !zones.length ? 'Assign zone' : 'Enabled';
+      paintBadge(card.querySelector('.hmr-source-badge'),label,t.enabled === false ? 'secondary' : zones.length ? 'success' : 'warning');
+      const c = t.provider === 'ring' ? d?.cameras?.find(c => String(c.resourceId) === String(t.device?.resourceId)) : null;
+      const provider = t.provider === 'ring' ? 'Ring' : t.provider === 'hue' ? 'Hue' : 'Apple Home';
+      const activity = c?.lastMotionAt ? ' · Last motion ' + formatCheckedAt(c.lastMotionAt) : c ? ' · No motion this session' : '';
+      card.querySelector('.hmr-source-caption').textContent = provider + ' · ' + (zones.join(', ') || 'No zone assigned') + activity;
+    }
+  }
+  function renderDiagnosticSummary(data) {
+    const host = $('#ringDiagnosticSummary'), cameras = $('#ringCameraSummary');
+    host.replaceChildren(); cameras.replaceChildren();
+    if (!freshRing() || !data) { host.textContent = 'No recent runtime snapshot.'; return; }
+    const list = data.cameras || [];
+    for (const [label, value] of [
+      ['History requests',list.reduce((n,c)=>n+(c.history?.cumulative?.requests ?? c.history?.requests ?? 0),0)],
+      ['API failures',list.reduce((n,c)=>n+(c.history?.cumulative?.failures ?? c.history?.failures ?? 0),0)],
+      ['Recovery attempts',data.recovery?.attempts ?? 0],
+      ['Potentially missed',list.reduce((n,c)=>n+(c.history?.cumulative?.potentialMissed ?? c.history?.potentialMissed ?? 0),0)]
+    ]) {
+      const tile = document.createElement('div'); tile.className='hmr-tile';
+      const caption = document.createElement('div'); caption.className='small text-muted'; caption.textContent=label;
+      const metric = document.createElement('div'); metric.className='hmr-metric'; metric.textContent=value;
+      tile.append(caption,metric); host.append(tile);
+    }
+    for (const c of list) {
+      const tile = document.createElement('div'); tile.className='hmr-tile mb-2';
+      const title = document.createElement('div'); title.className='hmr-line';
+      const name = document.createElement('strong'); name.textContent=c.name;
+      const badge = document.createElement('span'); paintBadge(badge,c.subscription === 'attached' ? 'Attached' : c.subscription,c.subscription === 'attached' ? 'secondary' : 'warning');
+      title.append(name,badge);
+      const info = document.createElement('div'); info.className='small text-muted mt-1';
+      info.textContent=(c.lastMotionAt ? 'Last motion: '+formatCheckedAt(c.lastMotionAt) : 'No motion this session')+' · '+(c.history?.cumulative?.matched ?? c.history?.matched ?? 0)+' matched history events';
+      tile.append(title,info); cameras.append(tile);
+    }
+  }
+
+  let ringSetupBusy = false;
+  let setupCheckedAt = 0;
+  let runtimeCheckedAt = 0;
+  let enrollNotice = '';
+  function renderRingSetup(status) {
+    latestSetup = status;
+    setupCheckedAt = Date.now();
+    renderRingConnection();
+    $('#ringSetupStatus').textContent = 'Optional client: ' + status.client +
+      (status.installedVersion ? ' (' + status.installedVersion + ')' : '') +
+      ' · Required: ' + status.expectedVersion + ' · Credential: ' + status.credential +
+      ' · Runtime: ' + (status.runtime || 'unknown') + ' · Cached cameras: ' + (status.inventoryCount || 0) +
+      '. Enrollment is local storage only; account authentication and push delivery require runtime validation.' + (enrollNotice ? ' ' + enrollNotice : '');
+    $('#ringEnrollment').hidden = status.credential !== 'missing' || status.client !== 'installed';
+    if ($('#ringEnrollment').hidden) $('#ringEnrollmentToken').value = '';
+  }
+  async function refreshRingSetup() {
+    if (ringSetupBusy) return;
+    ringSetupBusy = true;
+    $('#refreshRingSetup').disabled = true;
+    $('#enrollRingToken').disabled = true;
+    try { renderRingSetup(await window.homebridge.request('/ring-setup-status', {})); }
+    catch { latestSetup = null; setupCheckedAt = 0; renderRingConnection(); $('#ringSetupStatus').textContent = 'Unable to inspect local Ring setup.'; }
+    finally { ringSetupBusy = false; $('#refreshRingSetup').disabled = false; $('#enrollRingToken').disabled = false; }
+  }
+  $('#refreshRingSetup').addEventListener('click', refreshRingSetup);
+  $('#enrollRingToken').addEventListener('click', async () => {
+    if (ringSetupBusy) return;
+    const input = $('#ringEnrollmentToken');
+    const token = input.value.trim();
+    input.value = '';
+    if (token.length < 20 || /\s/.test(token)) {
+      $('#ringSetupStatus').textContent = 'Enter a valid dedicated refresh token.';
+      return;
+    }
+    ringSetupBusy = true;
+    $('#enrollRingToken').disabled = true;
+    $('#refreshRingSetup').disabled = true;
+    try {
+      enrollNotice = 'Credential saved. Enable Direct Ring, save and restart.';
+      renderRingSetup(await window.homebridge.request('/ring-enroll', { token }));
+
+    } catch { enrollNotice = 'Enrollment failed. Existing credentials are never replaced.'; $('#ringSetupStatus').textContent = enrollNotice; }
+    finally { ringSetupBusy = false; $('#enrollRingToken').disabled = false; $('#refreshRingSetup').disabled = false; }
+  });
+  async function refreshRingDiagnostics() {
+    const button = $('#refreshRingDiagnostics');
+    const host = $('#ringDiagnostics');
+    if (button.disabled) return;
+    button.disabled = true;
+    if (!host.children.length) host.textContent = 'Loading diagnostics…';
+    try {
+      const data = await window.homebridge.request('/ring-diagnostics', {});
+      latestRing = data; runtimeCheckedAt = Date.now();
+      renderRingConnection(); updateSourceSummaries(); renderDiagnosticSummary(data);
+      if (!$('#ringAdvancedDiagnostics').open) return;
+      host.replaceChildren();
+      const summary = document.createElement('p');
+      summary.textContent = 'Provider: ' + data.state + (data.stale ? ' · stale or unavailable' : ' · recent runtime snapshot') +
+        (data.updatedAt ? ' · updated ' + formatCheckedAt(data.updatedAt) : '') +
+        '. Subscription attachment does not prove cloud push connectivity. Zone dispatch does not prove physical light activation.';
+      host.appendChild(summary);
+      if (data.recovery) {
+        const recovery = document.createElement('p');
+        const r = data.recovery;
+        recovery.textContent = 'Recovery: ' + r.state + ' · attempts ' + r.attempts + ' · successes ' + r.successes + ' · failures ' + r.failures + (r.nextAttemptAt ? ' · next ' + formatCheckedAt(r.nextAttemptAt) : '') + (r.lastReason ? ' · reason ' + r.lastReason : '') + '. Quiet cameras do not trigger recovery.';
+        host.appendChild(recovery);
+      }
+      const historySummary = document.createElement('p');
+      historySummary.textContent = 'History reconciliation: ' + (data.historyState || 'unavailable') + '. Read-only; never triggers lighting. Counts compare a rolling 30-minute window.';
+      host.appendChild(historySummary);
+      for (const camera of data.cameras || []) {
+        const row = document.createElement('div');
+        row.className = 'border rounded p-2 mb-2';
+        const title = document.createElement('strong');
+        title.textContent = camera.name;
+        row.appendChild(title);
+        for (const line of [
+          'Subscription: ' + camera.subscription,
+          'Received: ' + camera.received + ' · Motion: ' + camera.accepted + ' · Filtered: ' + camera.filtered,
+          'Routed events: ' + camera.routed + ' · No dispatch: ' + camera.noDispatch + ' · Route errors: ' + camera.routeErrors,
+          'Zone outcomes: ' + (Object.entries(camera.outcomes || {}).map(([k,v]) => k + ': ' + v).join(' · ') || 'None'),
+          ...(camera.history ? [
+            'History: ' + camera.history.state + ' · requests: ' + camera.history.requests + ' · failures: ' + camera.history.failures,
+            'Window: matched ' + camera.history.matched + ' · potentially missed ' + camera.history.potentialMissed + ' · pending ' + camera.history.pending,
+            ...(camera.history.cumulative ? [
+            'Cumulative (including current window): matched ' + camera.history.cumulative.matched + ' · potentially missed ' + camera.history.cumulative.potentialMissed + ' · unresolved ' + camera.history.cumulative.unresolved,
+            'History age samples: ' + camera.history.cumulative.ageCount + ' · average ' + (camera.history.cumulative.ageAverageMs == null ? 'n/a' : Math.round(camera.history.cumulative.ageAverageMs / 1000) + 's') + ' · P95 upper bucket ' + (camera.history.cumulative.p95UpperMs == null ? 'n/a' : Math.round(camera.history.cumulative.p95UpperMs / 1000) + 's'),
+            'Cumulative requests: ' + camera.history.cumulative.requests + ' · failures: ' + camera.history.cumulative.failures,
+          ] : []),
+          'Push IDs identified: ' + camera.history.pushIdentified + ' · unidentified: ' + camera.history.pushUnidentified + ' · repeated IDs: ' + camera.history.repeatedPushIds,
+            'Latest observed history age: ' + (camera.history.latestFirstSeenLagMs == null ? 'None' : Math.round(camera.history.latestFirstSeenLagMs / 1000) + 's') + ' · full pages: ' + camera.history.fullPages,
+          ] : []),
+          'Last category: ' + (camera.lastCategory || 'None'),
+          'Last notification: ' + (formatCheckedAt(camera.lastNotificationAt) || 'None'),
+          'Last motion: ' + (formatCheckedAt(camera.lastMotionAt) || 'None'),
+          'Last dispatch: ' + (formatCheckedAt(camera.lastDispatchAt) || 'None'),
+        ]) {
+          const detail = document.createElement('div');
+          detail.textContent = line;
+          row.appendChild(detail);
+        }
+        host.appendChild(row);
+      }
+      for (const effective of data.effectiveSettings?.zones || []) {
+        const row = document.createElement('div');
+        row.className = 'small border rounded p-2 mb-2';
+        row.textContent = ((config?.zones || []).find(z => z.id === effective.zoneId)?.name || effective.zoneId) +
+          ' · Effective runtime: ' + (effective.enabled ? 'enabled' : 'disabled') +
+          ' · Night Only ' + (effective.nightOnly ? 'ON' : 'OFF') + (effective.paused ? ' · paused' : '');
+        host.appendChild(row);
+      }
+      for (const zone of data.zones || []) {
+        const row = document.createElement('div');
+        row.className = 'border rounded p-2 mb-2';
+        const title = document.createElement('strong');
+        title.textContent = (config?.zones || []).find(z => z.id === zone.zoneId)?.name || zone.zoneId;
+        row.appendChild(title);
+        for (const line of [
+          'Motion outcomes: ' + (Object.entries(zone.motion || {}).map(([k,v]) => k + ': ' + v).join(' · ') || 'None'),
+          'Restore outcomes: ' + (Object.entries(zone.restore || {}).map(([k,v]) => k + ': ' + v).join(' · ') || 'None'),
+          'Last motion outcome: ' + (zone.lastMotion?.status || 'None'),
+          'Last restore outcome: ' + (zone.lastRestore?.status || 'None'),
+        ]) {
+          const detail = document.createElement('div');
+          detail.textContent = line;
+          row.appendChild(detail);
+        }
+        host.appendChild(row);
+      }
+    } catch {
+      latestRing = null; runtimeCheckedAt = 0; renderRingConnection(); updateSourceSummaries(); renderDiagnosticSummary(null);
+      host.textContent = 'Unable to read Ring runtime diagnostics.';
+    } finally { button.disabled = false; }
+  }
+  $('#refreshRingDiagnostics').addEventListener('click', refreshRingDiagnostics);
+  $('#ringAdvancedDiagnostics').addEventListener('toggle', () => {
+    if ($('#ringAdvancedDiagnostics').open) refreshRingDiagnostics();
+    window.homebridge.fixScrollHeight?.();
+  });
+  setInterval(() => {
+    if (!initialized || !config || document.hidden) return;
+    renderRingConnection();
+    if (Date.now() - setupCheckedAt >= 30000) refreshRingSetup();
+    refreshRingDiagnostics();
+  }, 5000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && config) { refreshRingSetup(); refreshRingDiagnostics(); }
+  });
+  $('#addDiscoveredSource').addEventListener('click', () => {
+    const device = discoveredSources.find(d => d.id === $('#sourcePicker').value);
+    if (!device || !(config?.zones || []).length) return;
+    if (!Array.isArray(config.triggers)) config.triggers = [];
+    if (config.triggers.some(t => t.device?.id === device.id)) return;
+    const id = makeZoneId().replace(/^zone-/, 'source-');
+    openSources.add(id);
+    config.triggers.push({ id, name: device.name, provider: ['ring', 'hue'].includes(device.provider) ? device.provider : 'homekit', enabled: true, zoneIds: [], device });
+    renderTriggers(); scheduleSync();
+  });
+
+  $('#addTrigger').addEventListener('click', () => {
+    if (!Array.isArray(config.triggers)) config.triggers = [];
+    const id = makeZoneId().replace(/^zone-/, 'source-');
+    openSources.add(id);
+    config.triggers.push({ id, name: 'Motion Source', provider: 'homekit', enabled: true, zoneIds: [] });
+    renderTriggers();
+    scheduleSync();
+  });
 
   $('#addZone').addEventListener('click', () => {
     const hasLegacyLights = Array.isArray(config.lights) && config.lights.some((item) => String(item).trim());
@@ -824,7 +1510,9 @@
     }
     if (!Array.isArray(config.zones)) config.zones = [];
     config.zoneManagerVersion = 2;
-    config.zones.push(newZone());
+    const zone = newZone();
+    config.zones.push(zone);
+    openZones.add(zone.id);
     ensureSinglePrimary(config.zones);
     renderZones();
     scheduleSync();

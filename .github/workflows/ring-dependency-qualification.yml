@@ -1,0 +1,58 @@
+name: Ring dependency qualification
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/ring-dependency-qualification.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'lib/ring-provider.js'
+permissions:
+  contents: read
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22, 24, 26]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install isolated candidate without lifecycle scripts
+        run: |
+          mkdir ring-candidate
+          cd ring-candidate
+          npm init -y
+          npm install --save-exact --ignore-scripts --no-audit ring-client-api@15.0.1
+          npm ls --all
+      - name: Audit candidate production dependency tree
+        working-directory: ring-candidate
+        run: npm audit --omit=dev --audit-level=high
+      - name: Verify required exports without authenticating
+        working-directory: ring-candidate
+        run: |
+          node --input-type=module -e "import {RingApi, PushNotificationAction} from 'ring-client-api'; if(typeof RingApi !== 'function' || !PushNotificationAction?.Motion) throw Error('Missing required exports')"
+      - name: Install actual MotionGuard tarball with normal lifecycle behavior
+        run: |
+          npm pack --pack-destination .
+          mkdir integrated-candidate
+          cd integrated-candidate
+          npm init -y
+          npm install --no-audit ../homebridge-hue-motion-restore-*.tgz
+          npm ls ring-client-api
+          node -e "const p=require('node:path'); const base=p.dirname(require.resolve('homebridge-hue-motion-restore')); const entry=require.resolve('ring-client-api',{paths:[base]}); if(!entry) throw Error('Missing optional client')"
+          npm audit --omit=dev --audit-level=high
+      - name: Preserve dependency resolution for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ring-resolution-${{ matrix.os }}-${{ matrix.node }}
+          path: ring-candidate/package-lock.json
+          if-no-files-found: ignore

@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/Tupling/homebridge-motionguard-hue/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Tupling/homebridge-motionguard-hue/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/homebridge/plugins/wiki/Certified-by-Homebridge"><img alt="Homebridge certification (published stable version)" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/homebridge/plugins/latest/assets/badges/homebridge-hue-motion-restore.json&amp;style=flat"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="Homebridge 2.x" src="https://img.shields.io/badge/Homebridge-2.x-491F59">
   <img alt="Node 22–26" src="https://img.shields.io/badge/Node-22--26-339933">
@@ -522,3 +523,26 @@ Primary project assets are stored in [`branding/`](branding/).
 ---
 
 MotionGuard for Hue is an independent Homebridge project and is not affiliated with or endorsed by Signify/Philips Hue, Apple, or Ring/Amazon.
+
+## Motion source routing (development preview)
+
+Create a managed lighting zone, then add a named Motion Source under **Motion Sources & Trigger Routes** and select its target zones. Save and restart Homebridge. In Apple Home, create one automation per camera or sensor that turns on its corresponding MotionGuard Source switch. Future target changes can be made in MotionGuard without changing that automation. Existing zone triggers remain supported; avoid connecting the same event to both paths. Source switches do not discover Ring devices or subscribe directly to Ring events. Each target retains its existing zone settings and restore logic. Shared lights remain subject to existing overlap protection. Removing a source removes its HomeKit accessory after restart.
+
+### Discover Homebridge sources (alpha.2)
+
+Use **Discover Homebridge Sources** to select cached motion, doorbell, contact or occupancy services from the local main and child bridge accessory caches. The selector stores a stable service identity and labels; it does not subscribe to events or prove a device is online. Connect the selected service to its new virtual switch using an Apple Home automation. Devices absent from the cache may not appear. Manual source creation remains available. Discovery is read-only and does not return accessory contexts or credentials. No insecure mode or additional account credentials are required.
+
+
+## Experimental Direct Ring preview
+
+The development branch includes optional direct Ring motion routing, with no Apple Home automation required for direct sources. The published stable release remains separate. HomeKit routing does not require Ring enrollment.
+
+**Preview setup:** use a trusted Homebridge administrator session on localhost or HTTPS. The development package declares `ring-client-api@15.0.1` as an optional NPM dependency. Normal plugin installation attempts to install it; if unavailable, Hue and Apple Home routing remain usable. Use the upstream Ring client authentication utility to generate a separate credential (including MFA if required). Do not reuse Homebridge Ring credentials. Existing private enrollment and reliability files remain in place; the old isolated client is no longer loaded. Do not delete the credential directory.
+
+1. In MotionGuard, open Sources and expand Manage connection. Setup status refreshes automatically.
+2. If the supported client is installed and no credential exists, enter the dedicated refresh token in the enrollment field. It is written to a private local file, not config.json. Enrollment does not verify the account.
+3. Enable the experimental provider in Settings, save, and restart Homebridge.
+4. Discover motion sources, select the Ring camera and assign its lighting zone. Save and restart.
+5. Verify actual motion and restoration, and inspect runtime diagnostics. History reconciliation is optional and never activates lights.
+
+An existing credential cannot be replaced through this interface. Disable the provider and save/restart before any intentional credential removal or re-enrollment. Revoke the dedicated client session using Ring account controls if retiring it. Keep storage and backups private. No automatic installer, password entry, MFA flow, or in-app account revocation is provided in this preview.

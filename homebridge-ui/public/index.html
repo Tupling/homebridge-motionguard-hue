@@ -7,9 +7,22 @@
         <div class="text-muted small">Device-aware motion lighting with exact-state restore</div>
       </div>
     </div>
-    <span class="badge text-bg-secondary" id="versionBadge">v0.7.1</span>
+    <span class="badge text-bg-secondary" id="versionBadge">Loading…</span>
   </div>
 
+  <div class="hmr-save-strip mb-3">
+    <div class="small" id="configSyncStatus" role="status">Loading settings…</div>
+    <button id="saveMotionGuardConfig" class="btn btn-outline-secondary btn-sm" type="button" disabled>Save / Retry</button>
+  </div>
+
+  <nav class="hmr-tabs mb-3" aria-label="MotionGuard configuration">
+    <button type="button" data-tab="overview" class="btn btn-outline-primary active" aria-pressed="true">Overview</button>
+    <button type="button" data-tab="zones" class="btn btn-outline-primary" aria-pressed="false">Zones</button>
+    <button type="button" data-tab="sources" class="btn btn-outline-primary" aria-pressed="false">Sources</button>
+    <button type="button" data-tab="bridge" class="btn btn-outline-primary" aria-pressed="false">Hue Bridge</button>
+    <button type="button" data-tab="settings" class="btn btn-outline-primary" aria-pressed="false">Settings</button>
+    <button type="button" data-tab="diagnostics" class="btn btn-outline-primary" aria-pressed="false">Diagnostics</button>
+  </nav>
   <div id="legacyBanner" class="alert alert-info d-none">
     <div class="fw-semibold">Legacy Hue Motion Restore configuration detected</div>
     <div class="small mt-1">Convert it into a managed zone without breaking the existing Ring Motion Pulse automation.</div>
@@ -19,7 +32,19 @@
     </div>
   </div>
 
-  <div class="card mb-3">
+  <section class="hmr-panel mb-3" data-panel="overview">
+    <h5>System overview</h5>
+    <p class="small text-muted">Your connections and configured lighting at a glance.</p>
+    <div class="hmr-status-grid">
+      <div class="hmr-tile"><div class="hmr-line"><strong>Philips Hue</strong><span id="overviewHueBadge" class="badge text-bg-secondary">Checking</span></div><p id="overviewHueDetail" class="small text-muted mb-2">Local bridge verification</p><button type="button" data-go="bridge" class="btn btn-outline-secondary btn-sm">Manage bridge</button></div>
+      <div class="hmr-tile"><div class="hmr-line"><strong>Ring</strong><span id="overviewRingBadge" class="badge text-bg-secondary">Checking</span></div><p id="overviewRingDetail" class="small text-muted mb-2">Reading local status…</p><button type="button" data-go="sources" class="btn btn-outline-secondary btn-sm">Manage sources</button></div>
+      <div class="hmr-tile"><strong>Lighting zones</strong><div class="hmr-metric" id="overviewZones">—</div><p class="small text-muted mb-2" id="overviewZonesDetail">Configured zones</p><button type="button" data-go="zones" class="btn btn-outline-secondary btn-sm">Manage zones</button></div>
+      <div class="hmr-tile"><strong>Motion sources</strong><div class="hmr-metric" id="overviewSources">—</div><p class="small text-muted mb-2">Configured routes, not verified device availability</p><button type="button" data-go="sources" class="btn btn-outline-secondary btn-sm">Manage sources</button></div>
+    </div>
+    <p id="overviewUpdated" class="small text-muted mt-2">Ring status updates automatically while this window is visible.</p>
+  </section>
+
+  <div class="card mb-3 hmr-panel" data-panel="bridge" hidden>
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
       <div>
         <div class="fw-semibold">Hue Bridge</div>
@@ -54,7 +79,7 @@
         </div>
         <div class="col-md-6">
           <label class="form-label" for="certificateFingerprint">Pinned TLS SHA-256</label>
-          <input class="form-control config-field font-monospace" id="certificateFingerprint" data-key="certificateFingerprint" type="text">
+          <input class="form-control config-field font-monospace" id="certificateFingerprint" data-key="certificateFingerprint" type="text" autocomplete="off">
         </div>
         <div class="col-12">
           <label class="form-label" for="hueApplicationKey">Hue Application Key</label>
@@ -68,11 +93,11 @@
     </div>
   </div>
 
-  <div class="card mb-3">
+  <div class="card mb-3 hmr-panel" data-panel="zones" hidden>
     <div class="card-header d-flex justify-content-between align-items-center gap-2">
       <div>
         <div class="fw-semibold">Motion Lighting Zones</div>
-        <div class="small text-muted">Add, remove, stage, rename, and assign whole Hue fixtures or individual light services. Multi-zone fixtures are grouped automatically.</div>
+        <div class="small text-muted">Assign lights and customize how each zone responds to motion.</div>
       </div>
       <button id="addZone" class="btn btn-primary btn-sm" type="button">+ Add Zone</button>
     </div>
@@ -83,12 +108,70 @@
     </div>
   </div>
 
-  <div class="card mb-3">
+  <div class="card mb-3 hmr-panel" data-panel="sources" hidden>
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <div><strong>Motion Sources &amp; Trigger Routes</strong>
+        <div class="small text-muted">Discover motion devices and assign one or more lighting zones.</div>
+      </div>
+      <button id="addTrigger" class="btn btn-primary btn-sm" type="button">+ Add Manual Source</button>
+    </div>
+    <div class="card-body">
+      <p class="small text-muted">Hue motion sensors use direct bridge events after saving and restarting. Homebridge cameras still require an Apple Home automation targeting their source switch. Discovery does not prove live event delivery.</p>
+      <div class="border rounded p-3 mb-3">
+        <button id="discoverSources" type="button" class="btn btn-outline-primary btn-sm">Discover Motion Sources</button>
+        <div id="sourceDiscoveryStatus" class="small text-muted mt-2" role="status">Discover direct Hue sensors and cached Homebridge devices. Event delivery must be tested.</div>
+        <label for="sourcePicker" class="form-label mt-2">Discovered motion sources</label>
+        <select id="sourcePicker" class="form-select" disabled><option value="">Discover devices first</option></select>
+        <button id="addDiscoveredSource" type="button" class="btn btn-primary btn-sm mt-2" disabled>Add Selected Source</button>
+      </div>
+      <div class="border rounded p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center gap-2">
+          <strong>Ring <span class="small text-muted">Experimental</span></strong>
+          <span id="ringConnectionBadge" class="badge text-bg-secondary" role="status">Checking</span>
+        </div>
+        <div id="ringConnectionDetail" class="small text-muted mt-2">Reading local provider status…</div>
+        <details id="ringManage" class="mt-2"><summary>Manage connection</summary>
+        <div id="ringSetupStatus" class="small mt-2" role="status">Reading setup…</div>
+        <button id="refreshRingSetup" type="button" class="btn btn-outline-secondary btn-sm mt-2">Refresh setup</button>
+        <div id="ringEnrollment" class="mt-3" hidden>
+          <label for="ringEnrollmentToken" class="form-label">Separate Ring refresh token</label>
+          <input id="ringEnrollmentToken" class="form-control" type="password" autocomplete="off" spellcheck="false" maxlength="100000">
+          <div class="form-text">Generate a dedicated token using the Ring client's authentication utility. Never use another plugin's token. Use a trusted local or HTTPS Homebridge session. The token is not saved in config.json or returned by this interface.</div>
+          <button id="enrollRingToken" type="button" class="btn btn-primary btn-sm mt-2">Enroll credential</button>
+        </div>
+        <div class="small mt-2">After enrollment, enable Direct Ring in Settings, save, restart, then discover and assign cameras. Existing tokens cannot be replaced from this screen. <a href="https://github.com/Tupling/homebridge-motionguard-hue/blob/feature/v0.9.0-trigger-routing/README.md#experimental-direct-ring-preview" target="_blank" rel="noopener noreferrer">Setup instructions</a>.</div>
+        </details>
+      </div>
+      <div id="triggerRoutes"></div>
+    </div>
+  </div>
+
+  <section class="hmr-panel mb-3" data-panel="diagnostics" hidden>
+    <div class="hmr-line mb-2"><h5 class="mb-0">Diagnostics</h5><button id="refreshRingDiagnostics" type="button" class="btn btn-outline-secondary btn-sm">Refresh</button></div>
+    <p class="small text-muted">Local provider diagnostics update automatically. History monitoring is read-only.</p>
+    <div id="ringDiagnosticSummary" class="hmr-status-grid mb-3"></div>
+    <div id="ringCameraSummary" class="mb-3"></div>
+    <details id="ringAdvancedDiagnostics" class="hmr-tile"><summary>Advanced technical details</summary>
+      <div id="ringDiagnostics" class="small mt-3">Awaiting runtime snapshot.</div>
+    </details>
+  </section>
+
+  <div class="card mb-3 hmr-panel" data-panel="settings" hidden>
     <div class="card-header">
       <div class="fw-semibold">MotionGuard Settings</div>
       <div class="small text-muted">Configure behavior here; Apple Home stays focused on day-to-day controls.</div>
     </div>
     <div class="card-body">
+      <div class="form-check mb-3">
+        <input class="form-check-input config-field" type="checkbox" id="ringProviderEnabled" data-key="ringProviderEnabled" data-boolean="true" data-default-boolean="false">
+        <label class="form-check-label" for="ringProviderEnabled">Enable experimental direct Ring provider (separate enrollment required)</label>
+        <div class="form-text">Requires restart. Existing HomeKit sources remain available.</div>
+      </div>
+      <div class="form-check mb-3">
+        <input class="form-check-input config-field" type="checkbox" id="ringHistoryReconciliation" data-key="ringHistoryReconciliation" data-boolean="true" data-default-boolean="false">
+        <label class="form-check-label" for="ringHistoryReconciliation">Observe Ring event history (experimental, read-only)</label>
+        <div class="form-text">Opt in to periodic requests using the existing Ring session to compare recorded motion with push notifications. No video downloads or lighting activation. Requires restart.</div>
+      </div>
       <div class="row g-3">
         <div class="col-md-4">
           <label class="form-label" for="brightness">Default Motion Brightness (%)</label>
@@ -106,11 +189,12 @@
         <div class="col-md-4">
           <label class="form-label" for="homekitProfile">Apple Home Exposure</label>
           <select class="form-select config-field" id="homekitProfile" data-key="homekitProfile" data-default-value="standard">
-            <option value="minimal">Minimal</option>
+            <option value="compact">Compact — Triggers only</option>
+            <option value="minimal">Minimal — Trigger, Enabled, Pause</option>
             <option value="standard">Standard — Recommended</option>
             <option value="advanced">Advanced</option>
           </select>
-          <div class="form-text">Standard shows Enabled, Night Only, Pause, Motion Trigger, and Override Active for each zone.</div>
+          <div class="form-text">Compact keeps source and direct zone triggers only. Homebridge settings and displayed defaults are authoritative after restart; old hidden controls no longer override them. Minimal also uses configured Night Only. Standard preserves exposed controls. Review Night Only before saving or restarting an upgrade.</div>
         </div>
         <div class="col-md-4">
           <label class="form-label" for="pauseDurationMinutes">Pause Duration (minutes)</label>
@@ -152,7 +236,6 @@
           </div>
         </div>
         <div class="col-12"><hr><div class="fw-semibold mb-2">Low-Latency Triggering</div></div>
-        </div>
         <div class="col-md-6">
           <div class="form-check form-switch">
             <input class="form-check-input config-field" id="performanceLogging" data-key="performanceLogging" data-boolean="true" data-default-boolean="true" type="checkbox">
@@ -170,7 +253,7 @@
   </div>
 
   <div class="alert alert-secondary small mb-0">
-    Click Homebridge's <strong>Save</strong> button after editing and restart the child bridge when prompted. Disabled zones may have zero lights and remain staged for future hardware. Existing Motion Trigger identities are preserved; the selected Apple Home Exposure profile controls which additional services appear inside each MotionGuard zone accessory.
+    Settings autosave. Restart the child bridge after saving to apply changes.
   </div>
 </div>
 

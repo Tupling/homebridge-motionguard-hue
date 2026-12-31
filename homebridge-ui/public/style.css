@@ -33,3 +33,63 @@
 .hmr-service-override { margin-left: 1.5rem; padding: .45rem .55rem; border: 1px dashed var(--bs-border-color); border-radius: .4rem; }
 .hmr-device-inspector { margin: 0 .8rem .75rem; padding: .45rem .55rem; border: 1px dashed var(--bs-border-color); border-radius: .4rem; }
 .hmr-device-inspector .inspector-content { white-space: pre-wrap; word-break: break-all; font-family: var(--bs-font-monospace); }
+
+/* Compact configuration navigation; inherit host foreground for both themes. */
+.hmr-shell .text-muted, .hmr-shell .form-text, .hmr-shell .form-control-plaintext { color: inherit !important; opacity: .78; }
+.hmr-shell [hidden] { display: none !important; }
+.hmr-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+.hmr-tabs .btn { flex: 1 1 auto; white-space: nowrap; }
+.hmr-zone-head .btn { white-space: nowrap; align-self: center; }
+.hmr-zone-head .hmr-drag-buttons { display: flex; flex-wrap: wrap; gap: .25rem; }
+.hmr-zone-summary { font-size: .8rem; opacity: .8; }
+.hmr-zone > .hmr-confirm { margin: .75rem; }
+.hmr-confirm { white-space: normal; overflow-wrap: anywhere; }
+.hmr-shell .hmr-fixture-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.hmr-shell .hmr-zone-body { border-top: 1px solid var(--bs-border-color, #888); }
+.hmr-shell .hmr-light-meta { opacity: .85; }
+
+.hmr-assigned-heading,.hmr-assigned-main,.hmr-inventory-row { display:flex; align-items:center; justify-content:space-between; gap:.65rem; }
+.hmr-assigned-heading { margin:.6rem 0; }
+.hmr-assigned-list { border:1px solid var(--bs-border-color,#777); border-radius:.5rem; overflow:hidden; }
+.hmr-assigned-list:empty { display:none; }
+.hmr-assigned-list > p { padding:.65rem; }
+.hmr-assigned-row { padding:.7rem .8rem; border-bottom:1px solid var(--bs-border-color,#777); }
+.hmr-assigned-row:last-child { border-bottom:0; }
+.hmr-device-label { min-width:0; overflow-wrap:anywhere; }
+.hmr-device-label small { display:block; opacity:.8; }
+.hmr-assigned-row .hmr-service-override { margin:.4rem 0 0; padding:.2rem 0; border:0; }
+.hmr-technical { font-size:.75rem; opacity:.8; margin-top:.25rem; overflow-wrap:anywhere; }
+.hmr-inventory { border:1px solid var(--bs-border-color,#777); border-radius:.5rem; padding:.75rem; margin-top:.75rem; background:rgba(127,127,127,.04); }
+.hmr-inventory-results { max-height:320px; overflow-y:auto; }
+.hmr-inventory-group { border-bottom:1px solid var(--bs-border-color,#777); padding:.4rem .25rem; }
+.hmr-inventory-group:last-child { border-bottom:0; }
+.hmr-inventory-row { padding:.25rem 0; font-size:.85rem; }
+.hmr-inventory-row .btn,.hmr-assigned-main .btn,.hmr-assigned-heading .btn,#addZone { white-space:nowrap; flex-shrink:0; }
+.hmr-tabs .btn { border-color:#8254ca; color:inherit; }
+.hmr-tabs .btn.active { background:#6941ad; color:white; border-color:#8254ca; }
+
+/* Device-centric dashboard, using host theme colors. */
+.hmr-status-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 220px),1fr)); gap:.65rem; }
+.hmr-tile { border:1px solid var(--bs-border-color,#777); border-radius:.65rem; padding:.85rem; background:rgba(127,127,127,.035); min-width:0; overflow-wrap:anywhere; }
+.hmr-line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
+.hmr-metric { font-size:1.65rem; font-weight:650; line-height:1.4; font-variant-numeric:tabular-nums; }
+.hmr-source-summary { cursor:pointer; list-style:none; padding-right:1.3rem; position:relative; }
+.hmr-source-summary::-webkit-details-marker { display:none; }
+.hmr-source-summary::after { content:'›'; position:absolute; right:0; top:0; font-size:1.3rem; }
+.hmr-source-card[open] > .hmr-source-summary::after { transform:rotate(90deg); }
+.hmr-source-caption { margin-top:.25rem; }
+.hmr-shell summary:focus-visible { outline:2px solid var(--bs-primary,#8254ca); outline-offset:3px; }
+.hmr-shell .badge { white-space:normal; text-align:center; }
+
+/* Consistent zone cards and compact save feedback. */
+.hmr-save-strip { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.5rem .65rem; border:1px solid var(--bs-border-color,#777); border-radius:.5rem; }
+.hmr-save-strip .btn { flex-shrink:0; }
+.hmr-zone-head { display:block; padding:.9rem; border-bottom:0; }
+.hmr-zone-head .zone-title { font-size:1rem; overflow-wrap:anywhere; min-width:0; }
+.hmr-zone-head .hmr-zone-summary { font-size:.88rem; opacity:1; overflow-wrap:anywhere; }
+.hmr-zone-source-summary { overflow-wrap:anywhere; }
+.hmr-zone-actions { display:flex; justify-content:flex-end; margin-top:.75rem; }
+.hmr-zone-advanced { border-top:1px solid var(--bs-border-color,#777); padding-top:.75rem; }
+.hmr-zone-danger { border-top:1px solid var(--bs-border-color,#777); padding-top:.75rem; }
+.hmr-shell .hmr-accent-action { border-color:#8254ca; color:inherit; }
+.hmr-shell .hmr-accent-action:hover,.hmr-shell .hmr-accent-action:focus-visible { background:#6941ad; color:#fff; }

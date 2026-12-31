@@ -1,5 +1,7 @@
 'use strict';
 
+const { readRingInventory, readRingDiagnostics, ringSetupStatus, enroll } = require('../lib/ring-provider');
+const { discoverSources } = require('../lib/accessory-discovery');
 const { HueClient } = require('../lib/hue-client');
 
 function safeMessage(error) {
@@ -61,6 +63,35 @@ function publicFixture(fixture) {
       super();
       this.onRequest('/discover-lights', this.discoverLights.bind(this));
       this.onRequest('/bridge-health', this.bridgeHealth.bind(this));
+      this.onRequest('/ring-diagnostics', async () => readRingDiagnostics(this.homebridgeStoragePath));
+      this.onRequest('/ring-setup-status', async () => ringSetupStatus(this.homebridgeStoragePath));
+      this.onRequest('/ring-enroll', async payload => {
+        // Never reflect credential input or upstream errors into the UI/log.
+        const status = ringSetupStatus(this.homebridgeStoragePath);
+        if (status.credential !== 'missing') throw new RequestError('A credential already exists or cannot be read. Existing credentials are never replaced here.');
+        if (status.client !== 'installed') throw new RequestError('Install the supported optional Ring client first.');
+        if (typeof payload?.token !== 'string' || payload.token.length > 100000) throw new RequestError('Invalid credential input.');
+        try { enroll(this.homebridgeStoragePath, payload.token.trim()); }
+        catch { throw new RequestError('Enrollment failed. Check the setup status and local storage permissions.'); }
+        return ringSetupStatus(this.homebridgeStoragePath);
+      });
+      this.onRequest('/discover-sources', async payload => {
+        try {
+          const cached = await discoverSources(this.homebridgeStoragePath);
+          const ring = payload?.ringProviderEnabled === true ? readRingInventory(this.homebridgeStoragePath) : { devices: [] };
+          const result = { ...cached, devices: [...(cached.devices || []), ...ring.devices] };
+          if (!payload?.bridgeHost || !payload?.hueApplicationKey || !payload?.bridgeId || !payload?.certificateFingerprint) return result;
+          const client = buildClient(payload);
+          try {
+            const direct = await client.getMotionSources();
+            return { ...result, devices: [...(result.devices || []), ...direct] };
+          } catch (error) {
+            return { ...result, hueWarning: safeMessage(error) };
+          } finally {
+            client.stopEventStream();
+          }
+        } catch (error) { throw new RequestError(safeMessage(error)); }
+      });
       this.ready();
     }
 

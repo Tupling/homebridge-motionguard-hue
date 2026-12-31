@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.9.0-alpha.14.3 (development preview)
+
+- Declared pinned Ring client as a conventional optional NPM dependency and replaced the private-storage module loader with a fixed package import.
+- Preserved existing enrollment and reliability storage; missing optional client leaves other providers usable.
+- Added package-resolution regression coverage and normal-install qualification. Lockfile generation and integrated package qualification remain release gates.
+
+## 0.9.0-alpha.14.2 (development preview)
+
+- Refined zone cards with consistent spacing, assigned light counts, configured color mode and restore delay, and source route summaries.
+- Moved ordering and shared controller compatibility controls into expanded settings; ordering does not set motion priority.
+- Moved destructive zone actions inside configuration and simplified autosave feedback and restart guidance.
+- No runtime, zone identity, or routing changes. Live UI regression testing pending.
+
+## 0.9.0-alpha.14.1 (development preview)
+
+- Added Overview dashboard and automatic local Ring connection status; distinguishes recent API success from attached subscriptions and stale runtime snapshots.
+- Moved detailed diagnostics to a dedicated tab and collapsed advanced diagnostics by default.
+- Added compact expandable source cards and automatic local snapshot refresh while visible. No new Ring cloud polling or lighting engine changes.
+- Existing configurations and credentials are preserved. Browser rendering and upgrade testing remain pending.
+
+## 0.9.0-alpha.14 (development preview)
+
+- Added graphical Ring setup status and dedicated refresh-token enrollment; existing credentials cannot be overwritten.
+- Added atomic no-clobber enrollment and redacted status tests. No credential returned to the browser or written into plugin config.
+- Added preview setup documentation and official stable-version certification badge.
+- Automatic dependency installation and interactive Ring password/MFA authentication are deliberately not implemented; certification and dependency packaging remain release gates.
+
+## 0.9.0-alpha.13 (development preview)
+
+- Added bounded direct Ring session recovery for terminal camera subscription failures only; inactive cameras and history mismatches never initiate reconnects.
+- Added recovery cooldown, attempt cap, serialized session teardown, stale callback guards and fail-closed session transition handling. Lighting and restoration remain independent.
+- Added recovery status diagnostics and regression tests. Live fault-injection and certification checks remain pending.
+
+## 0.9.0-alpha.12.1 (development preview)
+
+- Added opt-in persistent aggregate Ring event reconciliation statistics, rolling and cumulative comparisons, and observed history age summaries.
+- Added bounded approximate P95 age buckets and atomic private checkpoints; no event payloads or event IDs stored in the archive.
+- Preserved immediate push-driven lighting and independent restoration. History remains diagnostic only; no automatic reconnection or history-based lighting activation.
+- Direct Ring remains experimental and requires separate enrollment and the pinned optional client. Public stable release pending regression, installation, migration and certification checks.
+
 ## 0.8.4 (proposed)
 
 - Added a per-zone Motion Color Mode (Preserve Existing Color or Bright White) in Homebridge configuration.

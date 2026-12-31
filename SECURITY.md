@@ -23,3 +23,7 @@ A Homebridge host, Apple Home environment, router, Hue Bridge, or third-party mo
 ## Dependency hygiene
 
 MotionGuard v0.8.2 does not bundle a direct Ring client. The experimental v0.8.0 Direct Ring path was removed after npm audit surfaced high-severity findings in its transitive WebRTC/IP dependency chain.
+
+## Development preview: optional Ring provider
+
+The 0.9.0 development package declares the exact optional Ring client version through NPM. It uses a fixed package import, not executable modules from the private credential directory. Ring cloud traffic is opt-in at runtime. Separate credentials and aggregate diagnostics remain in the existing local private storage. Qualification must cover actual normal package installation and its resolved production tree, not just an isolated client install. No custom installer or automatic credential migration is included.
