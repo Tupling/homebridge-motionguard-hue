@@ -1,33 +1,36 @@
-# Security Policy
+# Security policy
 
-## Reporting a vulnerability
+## Report a vulnerability
 
-Please do **not** open a public GitHub issue for a suspected security vulnerability.
+Do not open a public issue for a suspected vulnerability. Use [GitHub private vulnerability reporting](https://github.com/Tupling/homebridge-motionguard-hue/security) when available, or contact the maintainer through the linked GitHub profile. Provide a minimal sanitized reproduction, affected version and impact. Do not send real credentials, pairing codes, raw camera notifications or complete backups.
 
-Use GitHub's private vulnerability reporting feature for this repository when available. If private reporting is unavailable, contact Nine 3 Digital, LLC or the maintainer through the GitHub profile linked in this repository and avoid including credentials, Hue application keys, HomeKit setup codes, or private network details in public posts.
+## Trust boundaries
 
-## Security model
+MotionGuard is a Homebridge plugin, not a monitored security or life-safety system. The host, administrator UI, Hue Bridge, local network, Apple Home environment and optional Ring cloud/client are part of its trust boundary.
 
-MotionGuard for Hue is designed to operate locally:
+| Data / connection | Handling |
+| --- | --- |
+| Hue commands | Local private/link-local bridge, API v2 over TLS 1.2+ with pinned certificate fingerprint and bridge ID |
+| Hue application key | Homebridge configuration; sent in a request header to the configured bridge |
+| Ring refresh token | Separate provider-owned private file below Homebridge storage; not in plugin config.json |
+| Ring cloud traffic | Opt-in runtime provider, through pinned optional client |
+| History reconciliation | Separate opt-in, read-only motion history comparison; no video downloads |
+| Diagnostics | Local status, aggregate counts, timestamps, source/zone identifiers and names; may reveal activity patterns |
 
-- runtime Hue traffic is HTTPS only;
-- the configured Hue TLS certificate fingerprint is pinned;
-- Hue Bridge identity is checked;
-- the Hue application key is sent only to the configured private/link-local Hue Bridge;
-- the runtime plugin opens no additional inbound network listener;
-- there is no analytics or intentional telemetry;
-- custom-UI light discovery runs through Homebridge's local plugin UI helper.
+The plugin opens no extra runtime inbound listener. The custom UI helper uses Homebridge's UI mechanism. The UI includes remote project branding and documentation links; loading these may contact GitHub. No intentional analytics or telemetry is implemented by MotionGuard; upstream services and dependencies have their own data handling.
 
-A Homebridge host, Apple Home environment, router, Hue Bridge, or third-party motion-source plugin can still affect the overall security boundary. Keep those components updated and do not expose Homebridge administration ports directly to the public internet.
+## Credential handling
 
-## Dependency hygiene
+Use trusted local/HTTPS Homebridge administrator access. The interactive Hue pairing utility intentionally displays the new application key; do not capture or share its output. Verify bridge identity before enrollment; do not bypass certificate pinning. Ring enrollment validates token shape, does not overwrite existing files and does not prove account authentication. Never reuse another plugin's Ring token.
 
-MotionGuard v0.8.2 does not bundle a direct Ring client. The experimental v0.8.0 Direct Ring path was removed after npm audit surfaced high-severity findings in its transitive WebRTC/IP dependency chain.
+On POSIX hosts, provider storage is restricted to the service owner (0700 directory, 0600 files). Private reads and writes are bounded; credential writes use atomic replacement and rotation validates token input before persistence. If persistence fails, the direct provider stops rather than knowingly continuing with invalid stored credentials. Platform-specific filesystem and permission behavior requires separate verification.
 
-## Development preview: optional Ring provider
+Backups and logs may contain sensitive metadata. Restrict access, redact before sharing, and revoke dedicated Ring sessions when retiring them. Do not expose Homebridge or Hue administration services directly to the Internet.
 
-The 0.9.0 development package declares the exact optional Ring client version through NPM. It uses a fixed package import, not executable modules from the private credential directory. Ring cloud traffic is opt-in at runtime. Separate credentials and aggregate diagnostics remain in the existing local private storage. Qualification must cover actual normal package installation and its resolved production tree, not just an isolated client install. No custom installer or automatic credential migration is included.
+## Dependency and recovery controls
 
-## Beta resilience controls
+The candidate declares exact optional Ring client and UI helper versions and includes a committed NPM shrinkwrap. CI tests actual package installation and audits the resolved production tree. A fixed package import is used; executable code is not loaded from the private credential directory.
 
-Ring refresh tokens are validated before rotation writes. A failed or timed-out teardown suspends recovery; a timeout is never permission to create a second session. History authentication rejection suspends observation, while terminal subscription failure remains visible. Hue event frames and private file writes are bounded at 1 MiB. These controls are regression tested with synthetic credentials and simulated failures; live cloud behavior is a separate qualification gate.
+Confirmed terminal subscription failure can initiate bounded recovery. A failed or timed-out teardown does not permit a second session; upstream operations are not forcibly canceled by the timeout. History authentication errors suspend observation; rate limits back off. Hue response and event buffers are bounded and raw error payloads are not intentionally included in logs.
+
+These are design and test controls, not a guarantee against all vulnerabilities, upstream failures or credential disclosure. Review the [release checklist](docs/release-qualification.md) and [certification preflight](docs/certification-preflight.md) for outstanding qualification. Only the published stable release is currently certified; unpublished candidates require separate review.
